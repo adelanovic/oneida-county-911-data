@@ -481,6 +481,28 @@ body:has(#chart-help-dialog[open]) #map .leaflet-tooltip { display: none; }
   .search { width: min(17rem, calc(100vw - 110px)); }
 }
 @media (prefers-reduced-motion: reduce) { .leaflet-zoom-anim .leaflet-zoom-animated { transition: none !important; } }
+#filter-toggle { display: none; }
+.section-nav { position: relative; gap: 2px; border-bottom: 1px solid var(--line); }
+.section-nav .btn { border: 0; font-weight: 600; }
+.section-nav > a:first-child { color: var(--ink); box-shadow: inset 0 -3px var(--dot); border-radius: 0; }
+.section-nav summary::after { content: "\2304"; margin-left: 5px; }
+.section-nav details[open] summary::after { transform: rotate(180deg); }
+.section-list { position: absolute; z-index: 1100; top: 100%; left: 0; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 30px #0002;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(28rem, 100%);
+  padding: 6px; box-sizing: border-box; max-height: 60vh; overflow: auto; }
+.section-list .btn { min-height: 40px; height: auto; padding-block: 6px; }
+.sub a { color: var(--ink); text-underline-offset: 3px; white-space: nowrap; }
+header .sub { text-wrap: balance; }
+@media (max-width: 760px) {
+  #filter-toggle { display: flex; justify-content: space-between; min-height: 44px; background: var(--panel); }
+  #filter-toggle::after { content: "+"; font-size: 1.25rem; }
+  #filter-toggle[aria-expanded=true]::after { content: "\2212"; }
+  #filter-toggle[aria-expanded=false] + .filters { display: none; }
+  .section-nav { overflow: visible; padding: 0; justify-content: space-between; }
+  .section-nav .btn { padding-inline: clamp(2px, 1vw, 8px); font-size: .78rem; }
+  .section-list .btn { padding-inline: 8px; }
+}
 </style>
 
 <div id="load-status" role="status" style="position:fixed;top:16px;right:16px;z-index:10000;padding:16px;box-sizing:border-box;max-width:calc(100vw - 32px);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px">
@@ -500,7 +522,8 @@ body:has(#chart-help-dialog[open]) #map .leaflet-tooltip { display: none; }
       </div>
     </header>
 
-    <div class="filters" role="group" aria-label="Filters">
+    <button class="btn" id="filter-toggle" aria-expanded="false" aria-controls="map-filters">Filters</button>
+    <div id="map-filters" class="filters" role="group" aria-label="Filters">
       <div class="field"><label for="cat">Category</label><select id="cat"></select></div>
       <div class="field"><label for="type">Call type</label><select id="type"></select></div>
       <div class="field"><label for="city">City / town / village</label><select id="city"></select></div>
@@ -512,23 +535,29 @@ body:has(#chart-help-dialog[open]) #map .leaflet-tooltip { display: none; }
       <button type="button" class="btn push" id="copy" title="Copy a link to this exact view">Copy link</button>
     </div>
     <nav class="section-nav" aria-label="Jump to a section">
-      <a class="btn" href="#replay-section">Replay a day</a>
-      <a class="btn" href="#surge-section">Surge review</a>
-      <!-- Find the story temporarily disabled: <a class="btn" href="#stories-section">Find the story</a> -->
-      <a class="btn" href="#time-patterns-section">Time patterns</a>
-      <a class="btn" href="#coverage-section">Report coverage</a>
-      <a class="btn" href="#flows-section">Response connections</a>
-      <a class="btn" href="#trend-section">Daily trend</a>
-      <!-- Seasons temporarily disabled: <a class="btn" href="#seasons-section">Seasons</a> -->
-      <a class="btn" href="#standouts-section">What stands out</a>
-      <a class="btn" href="#mix-section">Call mix</a>
-      <a class="btn" href="#responders-section">Who responds</a>
-      <a class="btn" href="#medical-section">Medical urgency</a>
-      <a class="btn" href="#population-section">Population rates</a>
-      <a class="btn" href="#compare-section">Compare</a>
-      <a class="btn" href="#police-section">Police dispatch types</a>
-      <a class="btn" href="#outside-section">Agency coverage</a>
-      <a class="btn" href="#about">About the data</a>
+      <a class="btn" href="#map">Map</a>
+      <a class="btn" href="#replay-section">Replay</a>
+      <a class="btn" href="#trend-section">Trends</a>
+      <a class="btn" href="#coverage-section">Coverage</a>
+      <details id="more-sections">
+        <summary class="btn">More</summary>
+        <div class="section-list">
+          <a class="btn" href="#surge-section">Surge review</a>
+          <!-- Find the story temporarily disabled: <a class="btn" href="#stories-section">Find the story</a> -->
+          <a class="btn" href="#time-patterns-section">Time patterns</a>
+          <a class="btn" href="#flows-section">Response connections</a>
+          <!-- Seasons temporarily disabled: <a class="btn" href="#seasons-section">Seasons</a> -->
+          <a class="btn" href="#standouts-section">What stands out</a>
+          <a class="btn" href="#mix-section">Call mix</a>
+          <a class="btn" href="#responders-section">Who responds</a>
+          <a class="btn" href="#medical-section">Medical urgency</a>
+          <a class="btn" href="#population-section">Population rates</a>
+          <a class="btn" href="#compare-section">Compare</a>
+          <a class="btn" href="#police-section">Police dispatch types</a>
+          <a class="btn" href="#outside-section">Agency coverage</a>
+          <a class="btn" href="#about">About the data</a>
+        </div>
+      </details>
     </nav>
 
     <div class="main">
@@ -918,6 +947,7 @@ body:has(#chart-help-dialog[open]) #map .leaflet-tooltip { display: none; }
     agSel.classList.toggle("active", st.agency >= 0);
     citySel.classList.toggle("active", st.place !== "");
     renderChips();
+    $("filter-toggle").textContent = Object.keys(DEFAULT).some(k => st[k] !== DEFAULT[k]) ? "Filters · active" : "Filters";
     $("reset").hidden = Object.keys(DEFAULT).every(k => st[k] === DEFAULT[k]) && flowKind === "FIRE" && pcMode === "T" && pcScale === "observed" && !cmp.common && cmp.mode === "place" && cmp.a === "T:UTICA" && cmp.b === "T:ROME" && cmp.ya === 0 && cmp.yb === D.years.length - 1 && selected == null && !userMoved && !qIn.value && !storySelection && !storyRoutine && !surge.touched;
     document.querySelectorAll("[data-hour-picker]").forEach(el => el.value = st.hour);
     const datePicker = $("report-date");
@@ -1656,7 +1686,7 @@ body:has(#chart-help-dialog[open]) #map .leaflet-tooltip { display: none; }
       const loc = D.locations[li], g = pointGroup(li), approx = g.members.some(([i]) => ["municipality", "street_nearby"].includes(D.locations[i][4]));
       const m = L.circleMarker([loc[0], loc[1]], { renderer, radius: r(n), color: approx ? dot : panel,
         weight: approx ? 1.5 : 1, dashArray: approx ? "3 3" : null, fillColor: dot, fillOpacity: approx ? 0.12 : 0.5 });
-      if (matchMedia("(hover: hover) and (pointer: fine)").matches)
+      if (matchMedia("(hover: hover) and (pointer: fine)").matches || navigator.maxTouchPoints === 0)
         m.bindTooltip(() => tooltipHtml(li, n), { direction: "top", sticky: true, opacity: 1 });
       m.on("click", () => { select(li); showPointDetails(li, $("map")); });
       g.members.forEach(([i]) => markers.set(i, m));
@@ -2527,9 +2557,20 @@ body:has(#chart-help-dialog[open]) #map .leaflet-tooltip { display: none; }
   }
 
   const days = D.yearDays.reduce((a, b) => a + b, 0);
-  $("span").innerHTML = `<b>${fmt(D.total)}</b> agency dispatches from county media reports on <b>${days}</b> days ` +
-    `(${D.years.map((y, i) => `${y}: ${D.yearDays[i]}`).join(", ")}). Circles group dispatches at estimated map points; ` +
-    `reports usually give no house numbers.`;
+  const firstDay = D.dates[0], latestDay = D.dates.at(-1);
+  const gaps = 1 + Math.round((Date.parse(latestDay) - Date.parse(firstDay)) / 86400000) - days;
+  const readableDay = iso => new Date(iso).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+  $("span").innerHTML = `Latest report <b>${readableDay(latestDay)}</b> · <b>${fmt(D.total)}</b> agency dispatches<br>` +
+    `${fmt(days)} days covered since ${readableDay(firstDay)} · <a href="#coverage-section">${fmt(gaps)} missing days</a>`;
+  const toggle = $("filter-toggle");
+  toggle.onclick = () => toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
+  const more = $("more-sections");
+  document.addEventListener("click", event => {
+    if (!more.contains(event.target) || event.target.closest("a")) more.open = false;
+  });
+  more.addEventListener("keydown", event => {
+    if (event.key === "Escape") { more.open = false; more.querySelector("summary").focus(); }
+  });
 
   drawBase();
   constrainCountyMap(map, countyBounds, 24);

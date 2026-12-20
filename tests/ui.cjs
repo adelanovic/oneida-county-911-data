@@ -205,6 +205,16 @@ async function main() {
       fs.writeFileSync(path.join(profile, name + '.png'), Buffer.from(result.data, 'base64'));
     }
     await screenshot('desktop');
+    assert(await evaluate(`document.querySelector('#span').textContent.includes('missing days')`));
+    await send('Emulation.setDeviceMetricsOverride',{width:320,height:844,deviceScaleFactor:1,mobile:true});
+    assert(await evaluate(`document.querySelector('#map-filters').offsetHeight===0`));
+    await evaluate(`document.querySelector('#filter-toggle').click()`);
+    assert(await evaluate(`document.querySelector('#map-filters').offsetHeight>0`));
+    await evaluate(`document.querySelector('#filter-toggle').click();document.querySelector('#more-sections summary').click()`);
+    assert(await evaluate(`document.querySelector('#more-sections').open && document.documentElement.scrollWidth<=320`));
+    await evaluate(`document.querySelector('#more-sections summary').click()`);
+    await screenshot('mobile-overview');
+    await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
     console.log('PASS: initial page works with external fonts and CDN blocked');
     for (const width of [1440,320]) {
       await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width===320});
@@ -591,7 +601,10 @@ async function main() {
         await delay(350);
         const bubble=await evaluate(`(()=>{const r=document.querySelector('#map').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
         if(width===1440) {
+          await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+          await delay(80);
           await send('Input.dispatchMouseEvent',{type:'mouseMoved',...bubble});
+          await delay(150);
           assert(await evaluate(`!!document.querySelector('#map .leaflet-tooltip')`),'Desktop hover preview remains available');
           await send('Input.dispatchMouseEvent',{type:'mousePressed',...bubble,button:'left',buttons:1,clickCount:1});
           await send('Input.dispatchMouseEvent',{type:'mouseReleased',...bubble,button:'left',clickCount:1});
