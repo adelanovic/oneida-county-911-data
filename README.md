@@ -1,6 +1,6 @@
 # Oneida County 911 dispatch dataset and map
 
-This project extracts public county media reports, normalizes agency and call-type names, estimates street locations, and builds a static map with filters and analytical panels. A row is an agency dispatch, not necessarily a distinct emergency. The archive contains 707 PDFs, including daily and combined monthly reports supplied by the Oneida County 911 Director. The dataset has 506,461 dispatches across 864 days with records (366 in 2024, 365 in 2025, 133 in 2026). Coverage in 2026 has gaps. Three empty published reports remain in the manifest; recovered combined reports now provide dispatch records for those dates in 2025. Empty reports alone do not establish zero 911 activity.
+This project extracts public county media reports, normalizes agency and call-type names, estimates street locations, and builds a static map with filters and analytical panels. A row is an agency dispatch, not necessarily a distinct emergency. The archive contains 721 PDFs, including daily and combined monthly reports supplied by the Oneida County 911 Director. The dataset has 512,262 dispatches across 878 days with records (366 in 2024, 365 in 2025, 147 in 2026). Coverage in 2026 has gaps. Three empty published reports remain in the manifest; recovered combined reports now provide dispatch records for those dates in 2025. Empty reports alone do not establish zero 911 activity.
 
 The dispatch system changed on July 15, 2025. New-format reports use minute-level timestamps and omit traffic stops and premise checks; the 2025 series crosses that reporting change even though every calendar date is covered. Combined PDFs are assigned to each dispatch's `call_datetime`; `report_date` is only the nominal source-file date. The July combined PDF remains in its original `reports/2025/06/` input folder for stable provenance, but its dispatches cover July 15 through 31.
 
@@ -77,3 +77,20 @@ Kirkland and Clinton village use separate reviewed county CAD subsets and report
 Camden village uses a reviewed county CAD subset for Ripley Drive, Florence Hill Road and Delaney Drive. These are road-length estimates scoped to the village boundary, preserving the village reporting label; the gap-fill does not replace the town of Camden's existing road matches.
 
 The October 2026 location audit added reviewed references for the remaining municipal gaps and risky existing matches. Neighboring-county labels are explicitly assigned; unfamiliar place codes remain geographically unassigned instead of defaulting to Oneida. Printed tilde- or comma-separated coordinate pairs, including wrapped decimal digits, are parsed only when the complete field is a valid latitude/longitude pair. Dispatch totals, dates, agencies, call types and PDF provenance are unchanged by these location corrections.
+
+## Daily county updates
+
+The companion repo-orchestrator command `python orchestrator.py dispatch oneida`
+runs the update in a disposable copy. Use the orchestrator for routine runs.
+The lower-level `scripts/daily.py` modifies its working manifest and extraction
+cache in place. Only run it directly in a staging checkout.
+
+Discovery follows the [county report listing](https://oneidacountyny.gov/departments/emergency-services/911-summary-report/).
+It checks SHA-256 hashes, confirms timestamps and counts, skips identical PDFs
+and stops for changed files, overlapping dates or unfamiliar formats. A final
+page containing only the exact report footer is accepted. The listing is a
+rolling window. A successful run does not imply complete historical coverage.
+
+Keep emailed PDFs outside Git. Monthly reports and late corrections require
+separate review for overlapping dispatches before adding them to the manifest.
+The aggregate summary uses dispatch dates and leaves missing days blank.
