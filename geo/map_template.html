@@ -239,6 +239,9 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 .cal .day { grid-column: var(--col); grid-row: var(--row); height: clamp(7px, .9vw, 16px); border-radius: 2px; }
 .cal .wlab.compact { display: none; }
 @media (max-width: 600px) {
+  #coverage-section { padding: 10px; gap: 4px; }
+  #coverage-section .cal-wrap { gap: 6px; }
+  #coverage-section .cal-year { gap: 2px; }
   .cal { grid-template-columns: 1.9rem repeat(var(--compact-weeks), minmax(0, 1fr)); grid-template-rows: auto repeat(7, auto) 4px auto repeat(7, auto); }
   .cal .day, .cal .mlab { grid-column: var(--compact-col); grid-row: var(--compact-row); }
   .cal .day { height: clamp(6px, 1.5vw, 10px); }
