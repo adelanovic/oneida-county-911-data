@@ -58,13 +58,13 @@ def validate(rows, total, issues):
     return days.pop().isoformat()
 
 
-def collect(manifest, urls):
+def collect(manifest, urls, download=None):
     known = {unquote(m["source_url"]): m["sha256"] for m in manifest}
     hashes = {m["sha256"] for m in manifest}
     dates = {m["report_date"] for m in manifest}
     additions = []
     for url in sorted(urls):
-        body = fetch(url)
+        body = (download or fetch)(url)
         digest = hashlib.sha256(body).hexdigest()
         if unquote(url) in known and known[unquote(url)] != digest:
             raise ValueError(f"Published report changed: {url}")
@@ -125,22 +125,34 @@ def main():
     listing.feed(fetch(INDEX).decode("utf8"))
     if not listing.urls:
         raise ValueError("No report links found. Check the county listing.")
+    ingest(listing.urls)
+
+
+def ingest(urls, download=None):
     with MANIFEST.open(encoding="utf8", newline="") as f:
         manifest = list(csv.DictReader(f))
-    for m in manifest:
+    import os
+    restored = os.environ.get("ONEIDA_RESTORED") == "1"
+    if restored:
+        import snapshot
+        if not snapshot.STATE.is_file():
+            raise ValueError("Expected a verified snapshot")
+    for m in ([] if restored else manifest):
         path = extract.DATA / m["file"]
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != m["sha256"]:
             raise ValueError(f"Missing or changed archive input: {m['file']}")
-    additions = collect(manifest, listing.urls)
+    additions = collect(manifest, urls, download)
     summary = {m["report_date"]: len(rows) for m, rows in additions}
     if additions:
         cached = append_cache(manifest, additions)
+        if restored and not cached:
+            raise ValueError("Restored cache did not reconcile")
         with MANIFEST.open("a", encoding="utf8", newline="") as f:
             csv.DictWriter(f, fieldnames=list(manifest[0])).writerows(m for m, _ in additions)
         shutil.copyfile(MANIFEST, extract.DATA / "manifest.csv")
         if not cached:
             extract.main()
-    print(json.dumps({"listed": len(listing.urls), "new_dispatches_by_date": summary}))
+    print(json.dumps({"listed": len(urls), "new_dispatches_by_date": summary}))
 
 
 if __name__ == "__main__":

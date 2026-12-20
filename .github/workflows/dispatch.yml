@@ -1,0 +1,95 @@
+name: Update Oneida dispatch map
+on:
+  schedule:
+    - cron: '23 13 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [daily, october-november, verify]
+        default: daily
+permissions:
+  contents: read
+concurrency:
+  group: oneida-publication
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python -m pip install -r requirements.txt cryptography==51.0.1
+      - name: Restore verified inputs
+        env:
+          ARCHIVE_KEY: ${{ secrets.ARCHIVE_KEY }}
+        run: python -I -B scripts/snapshot.py restore
+      - name: Check public reports
+        id: check
+        env:
+          ONEIDA_RESTORED: '1'
+          MODE: ${{ inputs.mode }}
+        run: |
+          case "$MODE" in
+            october-november) python -I -B scripts/backfill.py 2026-10-01 2026-11-30 --apply ;;
+            verify) echo 'verify=true' >> "$GITHUB_OUTPUT" ;;
+            *) python -I -B scripts/daily.py ;;
+          esac
+          if ! git diff --quiet -- sources/report_manifest.csv; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Rebuild and test
+        if: steps.check.outputs.publish == 'true' || steps.check.outputs.verify == 'true'
+        run: |
+          python -I -B build_dataset.py > "$RUNNER_TEMP/build.log"
+          python -I -B geo/geocode.py
+          python -I -B geo/attach_geocodes.py
+          python -I -B geo/build_map_data.py
+          python -I -B geo/make_map_page.py geo/vendor/leaflet-1.9.4.css
+          python -I -B scripts/dispatch_summary.py
+          python -I -B -m unittest discover -s tests
+          BROWSER_PATH="$(which google-chrome)" node tests/ui.cjs
+      - name: Encrypt new rows
+        if: steps.check.outputs.publish == 'true'
+        env:
+          ARCHIVE_KEY: ${{ secrets.ARCHIVE_KEY }}
+        run: python -I -B scripts/snapshot.py append
+      - name: Commit validated update
+        if: steps.check.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add archive/*.enc README.md sources/report_manifest.csv docs
+          git add -u -- output
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Refresh validated county dispatch reports"
+          git -c 'credential.helper=!gh auth git-credential' push origin HEAD:main
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.check.outputs.publish == 'true'
+        with:
+          path: docs
+  publish:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deploy

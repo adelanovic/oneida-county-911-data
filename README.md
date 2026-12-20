@@ -94,3 +94,16 @@ rolling window. A successful run does not imply complete historical coverage.
 Keep emailed PDFs outside Git. Monthly reports and late corrections require
 separate review for overlapping dispatches before adding them to the manifest.
 The aggregate summary uses dispatch dates and leaves missing days blank.
+
+## Automated publication
+
+GitHub Actions checks the county listing daily at 13:23 UTC. New reports trigger
+a rebuild and Python and browser checks before publication. The workflow stops
+on validation errors. Review failed runs under Actions. Use the manual
+october-november mode to check the 2026 historical window.
+
+The archive folder contains authenticated encrypted data. The first segment
+holds the historical extraction, reference files and one public test fixture.
+Later segments contain new extracted rows and log entries. The ARCHIVE_KEY
+Actions secret is required for cloud restoration. Original county-supplied
+PDFs remain outside Git. Protect write access to main and the workflow.
