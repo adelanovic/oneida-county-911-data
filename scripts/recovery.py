@@ -1,6 +1,6 @@
-"""Small, resumable batches for the November 2026 county archive."""
+"""Small, resumable batches for the 2026 county archive."""
 import csv
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import json
 from pathlib import Path
 import sys
@@ -11,16 +11,27 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backfill
 import daily
 
-LEDGER = daily.ROOT / "sources/november_recovery.json"
+LEDGER = daily.ROOT / "sources/recovery_2026.json"
 
 
 def recover(covered, ledger, fetch=daily.fetch, pause=time.sleep):
     found = {}
-    # Start with dates the first attempt never reached.
-    days = [date(2026, 11, n) for n in [*range(12, 31), *range(5, 12)]]
-    pending = [d for d in days if d.isoformat() not in covered and
+    # Probe one mid-month report per missing summer month first. Then
+    # interleave months so one long gap cannot delay checks elsewhere.
+    if not covered:
+        raise ValueError("Missing coverage baseline")
+    last = min(date.fromisoformat(max(covered)), date(2026, 12, 31))
+    start = date(2026, 1, 1)
+    dates = (start + timedelta(days=i) for i in range((last - start).days + 1))
+    pending = [d for d in dates if d.isoformat() not in covered and
                ledger.get(d.isoformat(), {}).get("status") not in ("not_found", "validated")]
-    pending.sort(key=lambda d: ledger.get(d.isoformat(), {}).get("attempts", 0))
+
+    def priority(day):
+        attempts = ledger.get(day.isoformat(), {}).get("attempts", 0)
+        sample = day.day == 15 and day.month in (5, 6, 7)
+        return attempts, not sample, day.day, day.month
+
+    pending.sort(key=priority)
     for d in pending[:3]:
         key = d.isoformat()
         record = {"attempts": ledger.get(key, {}).get("attempts", 0) + 1, "results": {}}
