@@ -2,6 +2,7 @@ name: Update Oneida dispatch map
 on:
   schedule:
     - cron: '23 13 * * *'
+    - cron: '43 19 * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -46,15 +47,18 @@ jobs:
         id: check
         env:
           ONEIDA_RESTORED: '1'
-          MODE: ${{ inputs.mode }}
+          MODE: ${{ github.event.schedule == '43 19 * * *' && 'november' || inputs.mode }}
         run: |
           case "$MODE" in
             october-november) python -I -B scripts/backfill.py 2026-10-01 2026-11-04 --apply ;;
-            november) python -I -B scripts/backfill.py 2026-11-05 2026-11-30 --apply ;;
+            november) python -I -B scripts/november.py ;;
             redeploy) echo 'redeploy=true' >> "$GITHUB_OUTPUT" ;;
             verify) echo 'verify=true' >> "$GITHUB_OUTPUT" ;;
             *) python -I -B scripts/daily.py ;;
           esac
+          if [[ -n "$(git status --porcelain -- sources/november_recovery.json)" ]]; then
+            echo 'ledger=true' >> "$GITHUB_OUTPUT"
+          fi
           if ! git diff --quiet -- sources/report_manifest.csv; then
             echo 'publish=true' >> "$GITHUB_OUTPUT"
           fi
@@ -75,14 +79,15 @@ jobs:
           ARCHIVE_KEY: ${{ secrets.ARCHIVE_KEY }}
         run: python -I -B scripts/snapshot.py append
       - name: Commit validated update
-        if: steps.check.outputs.publish == 'true'
+        if: steps.check.outputs.publish == 'true' || steps.check.outputs.ledger == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          MODE: ${{ inputs.mode }}
+          MODE: ${{ github.event.schedule == '43 19 * * *' && 'november' || inputs.mode }}
         run: |
           if [[ -f archive/county-update.bin && "$MODE" == "october-november" ]]; then
             git rm archive/county-update.bin
           fi
+          if [[ -f sources/november_recovery.json ]]; then git add sources/november_recovery.json; fi
           git add archive/*.enc README.md sources/report_manifest.csv docs
           git add -u -- output
           git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Refresh validated county dispatch reports"

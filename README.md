@@ -99,8 +99,12 @@ The aggregate summary uses dispatch dates and leaves missing days blank.
 
 GitHub Actions checks the county listing daily at 13:23 UTC. New reports trigger
 a rebuild and Python and browser checks before publication. The workflow stops
-on validation errors. Review failed runs under Actions. Use the manual
-october-november mode to check the 2026 historical window.
+on validation errors. Review failed runs under Actions. The separate November recovery job runs at 19:43 UTC and checks up to three
+dates per batch with 20 seconds between requests. It starts with the dates
+the original search did not reach. A timeout defers a date for retry. Two
+404 responses mean the known URL patterns did not resolve, which does not
+prove a report is unavailable. See sources/november_recovery.json for results.
+The manual october-november mode covers October 1 through November 4, 2026.
 
 The archive folder contains authenticated encrypted data. The first segment
 holds the historical extraction, reference files and one public test fixture.
