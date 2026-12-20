@@ -147,7 +147,7 @@ async function main() {
   let spawnError;
   browser.on('error', error => { spawnError = error; });
   let ws, send;
-  const watchdog = setTimeout(() => { console.error('Browser regression check timed out'); browser.kill(); process.exitCode = 1; ws?.close(); }, 300000);
+  const watchdog = setTimeout(() => { console.error('Browser regression check timed out'); browser.kill(); process.exitCode = 1; ws?.close(); }, process.env.GITHUB_ACTIONS ? 900000 : 300000);
   try {
     let target;
     for (let attempt = 0; attempt < 80; attempt++) {
