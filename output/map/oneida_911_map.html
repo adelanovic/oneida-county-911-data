@@ -529,11 +529,12 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
 .seg.theme button { border: 0; border-radius: 7px; }
 .seg.theme button[aria-pressed=true] { background: var(--dot-soft); color: var(--dot); font-weight: 600; }
 .card, #map, .filters { border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
-.filters { display: grid; grid-template-columns: 1fr 1.25fr 1.12fr 1fr auto; gap: 12px; padding: 15px 16px 9px; background: var(--panel); }
+.filters { display: grid; grid-template-columns: 1fr 1.25fr 1.12fr 1fr fit-content(38vw); gap: 12px; padding: 15px 16px 9px; background: var(--panel); }
 .field label, .eyebrow { font-weight: 650; font-size: .68rem; letter-spacing: .095em; }
 .filters select:is(#cat,#type,#agency,#city) { width: 100%; }
 .filters select, #year { font-size: .84rem; border-radius: 8px; }
-#year button { align-items: center; padding-inline: 10px; }
+#year { height: auto; flex-wrap: wrap; }
+#year button { align-items: center; padding-inline: 10px; min-height: 34px; flex: 1 1 auto; }
 #year button[aria-pressed=true], .btn#copy { background: var(--dot); color: var(--panel); border-color: transparent; font-weight: 650; }
 #year button[aria-pressed=true] small { opacity: 1; }
 .filter-footer { grid-column: 1/-1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 15px; border-top: 1px solid var(--line); padding-top: 8px; }
@@ -602,7 +603,7 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
   .filters { grid-template-columns: 100%; padding: 12px; }
   .filters select, .filter-footer .btn, .dl button { min-height: 44px; }
   #year { width: 100%; }
-  #year button { padding-inline: 6px; }
+  #year button { padding-inline: 6px; min-height: 44px; }
   .filters .field:nth-child(5) { width: 100%; }
   .filter-footer .check { font-size: .78rem; }
   .tally, .legend, .row { padding-inline: 12px; }

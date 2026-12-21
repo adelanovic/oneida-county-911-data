@@ -15,7 +15,7 @@ SKELETON = '''<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Where Oneida County, NY 911 dispatches happened in 2024-2026, filterable by call type, town, responder and year.">
+<meta name="description" content="Where Oneida County, NY 911 dispatches happened in __YEAR_RANGE__, filterable by call type, town, responder and year.">
 <style>body { margin: 0; } [hidden] { display: none !important; }</style>
 '''
 WIDTHS = {"t": 2, "a": 1, "c": 1, "d": 2, "h": 1, "l": 2, "u": 1, "m": 1,
@@ -36,6 +36,11 @@ def encode_records(data):
         layout[key] = {"offset": len(binary), "width": width, "count": data["total"]}
         binary.extend(column)
     return bytes(binary), layout
+
+
+def year_range(years):
+    first, last = min(years), max(years)
+    return str(first) if first == last else f"{first}-{last}"
 
 
 def main():
@@ -65,7 +70,7 @@ def main():
     for path, payload in [(ROOT / "docs/index.html", bootstrap),
                           (ROOT / "output/map/oneida_911_map.html", data)]:
         embedded = json.dumps(payload, separators=(",", ":")).replace("</", r"<\/")
-        page = SKELETON + template.replace("__DATA__", embedded) + "\n</html>\n"
+        page = SKELETON.replace("__YEAR_RANGE__", year_range(data["years"])) + template.replace("__DATA__", embedded) + "\n</html>\n"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(page, encoding="utf-8")
         print(f"{path}: {path.stat().st_size / 1e6:.2f} MB")

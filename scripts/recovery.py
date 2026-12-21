@@ -1,4 +1,4 @@
-"""Small, resumable batches for the 2026 county archive."""
+"""Small, resumable batches for the county archive across calendar years."""
 import csv
 from datetime import date, datetime, timedelta
 import json
@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backfill
 import daily
 
-LEDGER = daily.ROOT / "sources/recovery_2026.json"
+LEDGER = daily.ROOT / "sources/recovery.json"
 
 
 def recover(covered, ledger, fetch=daily.fetch, pause=time.sleep):
@@ -20,8 +20,8 @@ def recover(covered, ledger, fetch=daily.fetch, pause=time.sleep):
     # interleave months so one long gap cannot delay checks elsewhere.
     if not covered:
         raise ValueError("Missing coverage baseline")
-    last = min(date.fromisoformat(max(covered)), date(2026, 12, 31))
-    start = date(2026, 1, 1)
+    last = date.fromisoformat(max(covered))
+    start = date.fromisoformat(min(covered)).replace(month=1, day=1)
     dates = (start + timedelta(days=i) for i in range((last - start).days + 1))
     pending = [d for d in dates if d.isoformat() not in covered and
                ledger.get(d.isoformat(), {}).get("status") not in ("not_found", "validated")]

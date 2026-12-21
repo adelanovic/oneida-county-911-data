@@ -25,6 +25,14 @@ class DailyTests(unittest.TestCase):
             listing.feed(f'<a href="{url}">PDF</a>')
         self.assertEqual(listing.urls, {daily.HOST + path.replace(" ", "%20")})
 
+    def test_new_year_listing_and_dispatch(self):
+        listing = daily.Listing()
+        path = "/assets/911SummaryReports/2027/01/January-1-2027.pdf"
+        listing.feed(f'<a href="{path}">PDF</a>')
+        self.assertEqual(listing.urls, {daily.HOST + path})
+        row = dict(datetime="01/01/2027 00:01", agency="TEST", response_type="TEST")
+        self.assertEqual(daily.validate([row], 1, []), "2027-01-01")
+
     def test_content_date_and_validation(self):
         row = dict(datetime="12/04/2026 14:50", response_type="TEST", agency="TEST")
         self.assertEqual(daily.validate([row], 1, []), "2026-12-04")

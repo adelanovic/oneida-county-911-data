@@ -10,7 +10,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 MAP = "geo/map_data.json"
 FILES = {"README.md", "output/README.md", "sources/report_manifest.csv", MAP}
-LEDGER = "sources/recovery_2026.json"
+LEDGER = "sources/recovery.json"
 SCHEMA = set("dateReportFormats weatherEvents types years yearDays agencyTypes locations "
              "dates agencies streets sources reportedCoordinates reportedCities agencyKind "
              "population records cities cityInfo total basemap".split())

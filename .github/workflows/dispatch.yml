@@ -60,7 +60,7 @@ jobs:
             verify) echo 'verify=true' >> "$GITHUB_OUTPUT" ;;
             *) python -I -B scripts/daily.py ;;
           esac
-          if [[ -n "$(git status --porcelain -- sources/recovery_2026.json)" ]]; then
+          if [[ -n "$(git status --porcelain -- sources/recovery.json)" ]]; then
             echo 'ledger=true' >> "$GITHUB_OUTPUT"
           fi
           if ! git diff --quiet -- sources/report_manifest.csv; then
@@ -151,7 +151,7 @@ jobs:
           if [[ -f archive/county-update.bin && "$MODE" == "october-november" ]]; then
             git rm archive/county-update.bin
           fi
-          git add archive/*.enc README.md sources/report_manifest.csv sources/recovery_2026.json docs
+          git add archive/*.enc README.md sources/report_manifest.csv sources/recovery.json docs
           git add -u -- output/README.md output/map/oneida_911_map.html
           if git diff --cached --quiet; then exit 0; fi
           git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Refresh validated Oneida dispatch map"

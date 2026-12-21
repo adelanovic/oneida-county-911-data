@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 import sys
 import unittest
 from pathlib import Path
@@ -40,3 +41,15 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertEqual(ledger["2026-06-15"]["status"], "retry")
         self.assertEqual(len(ledger), 2)
+
+    def test_new_year_and_leap_day_preserve_prior_history(self):
+        start = date(2026, 1, 1)
+        end = date(2028, 3, 1)
+        covered = {(start + timedelta(days=i)).isoformat()
+                   for i in range((end - start).days + 1)}
+        covered -= {"2026-12-31", "2027-01-01", "2028-02-29"}
+        ledger = {"2026-12-31": {"status": "not_found"}}
+        result = recover(covered, ledger, lambda url: b"%PDF-", lambda _: None)
+        self.assertEqual({day for day, _ in result.values()}, {"2027-01-01", "2028-02-29"})
+        self.assertTrue(any("/2027/01/January-1-2027.pdf" in url for url in result))
+        self.assertEqual(ledger["2026-12-31"], {"status": "not_found"})

@@ -1,6 +1,6 @@
 # Oneida County 911 dispatch dataset and map
 
-This project extracts public county media reports, normalizes agency and call-type names, estimates street locations, and builds a static map with filters and analytical panels. A row is an agency dispatch, not necessarily a distinct emergency. The archive contains 748 PDFs, including daily and combined monthly reports supplied by the Oneida County 911 Director. The dataset has 545,311 dispatches across 953 days with records (366 in 2024, 365 in 2025, 222 in 2026). Coverage in 2026 has gaps. Three empty published reports remain in the manifest; recovered combined reports now provide dispatch records for those dates in 2025. Empty reports alone do not establish zero 911 activity.
+This project extracts public county media reports, normalizes agency and call-type names, estimates street locations, and builds a static map with filters and analytical panels. A row is an agency dispatch, not necessarily a distinct emergency. The archive contains 748 PDFs, including daily and combined monthly reports supplied by the Oneida County 911 Director. The dataset has 545,311 dispatches across 953 days with records (366 in 2024, 365 in 2025, 222 in 2026). Some dates are missing from the archive. Three empty published reports remain in the manifest; recovered combined reports now provide dispatch records for those dates in 2025. Empty reports alone do not establish zero 911 activity.
 
 The dispatch system changed on July 15, 2025. New-format reports use minute-level timestamps and omit traffic stops and premise checks; the 2025 series crosses that reporting change even though every calendar date is covered. Combined PDFs are assigned to each dispatch's `call_datetime`; `report_date` is only the nominal source-file date. The July combined PDF remains in its original `reports/2025/06/` input folder for stable provenance, but its dispatches cover July 15 through 31.
 
@@ -109,10 +109,11 @@ The aggregate summary uses dispatch dates and leaves missing days blank.
 
 GitHub Actions checks the county listing daily at 13:31 UTC. New reports trigger
 a rebuild and Python and browser checks before publication. The workflow stops
-on validation errors. Review failed runs under Actions. The separate 2026 recovery job runs at 19:49 UTC and checks up to three
-dates per batch with 20 seconds between requests. It checks gaps through the latest recorded date, starting with May, June and July 15, then rotating across months. A timeout defers a date for retry. Two
+on validation errors. Review failed runs under Actions. The separate recovery job runs at 19:49 UTC and checks up to three
+dates per batch with 20 seconds between requests. It checks gaps from January 1 of the earliest year through the latest recorded date, starting with May, June and July 15, then rotating across months. A timeout defers a date for retry. Two
 404 responses mean the known URL patterns did not resolve, which does not
-prove a report is unavailable. See sources/recovery_2026.json for results.
+prove a report is unavailable. See sources/recovery.json for results.
+Year filters and coverage summaries expand when the first validated dispatch of a new year is published.
 The manual october-november mode covers October 1 through November 4, 2026.
 
 The archive folder contains authenticated encrypted data. The first segment

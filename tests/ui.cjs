@@ -1344,6 +1344,13 @@ async function main() {
     }
     console.log('PASS: incident percentages and trend averages have readable contrast in both themes');
 
+    const archiveYears = Object.keys(expected.seasonal).sort();
+    const yearControls = await evaluate(`[...document.querySelectorAll('#year button')]
+      .slice(1).map(b=>b.firstChild.textContent)`);
+    assert.deepEqual(yearControls, archiveYears);
+    const archiveRange = archiveYears.length === 1 ? archiveYears[0] : archiveYears[0]+'-'+archiveYears.at(-1);
+    assert((await evaluate(`document.querySelector('meta[name=description]').content`)).includes(archiveRange));
+
     for (const width of [320,390]) {
       await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});await delay(150);
       const narrow = await evaluate(`({inner:innerWidth,scroll:document.documentElement.scrollWidth,
@@ -1354,7 +1361,7 @@ async function main() {
       assert(narrow.inner<=width && narrow.scroll<=width, JSON.stringify(narrow));
       assert.deepEqual(narrow.cards, []);
       assert(narrow.pickerHeights.every(h=>h>=44));
-      assert.deepEqual(narrow.years, ['2024','2025','2026']);
+      assert.deepEqual(narrow.years, Object.keys(expected.seasonal).sort());
     }
     await screenshot('narrow-mobile');
     await evaluate(`document.documentElement.style.scrollBehavior='auto';document.querySelector('#trend').scrollIntoView({behavior:'instant',block:'start'})`);
