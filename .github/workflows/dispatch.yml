@@ -21,17 +21,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
-      contents: write
+      contents: read
     outputs:
+      package: ${{ steps.pack.outputs.mode }}
+      map_hash: ${{ steps.pack.outputs.map_hash }}
       publish: ${{ steps.check.outputs.publish || steps.check.outputs.redeploy }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - run: python -m pip install -r requirements.txt cryptography==51.0.1
@@ -80,27 +82,86 @@ jobs:
         env:
           ARCHIVE_KEY: ${{ secrets.ARCHIVE_KEY }}
         run: python -I -B scripts/snapshot.py append
+      - name: Prepare allowlisted data
+        id: pack
+        env:
+          PUBLISH: ${{ steps.check.outputs.publish }}
+          LEDGER: ${{ steps.check.outputs.ledger }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          if [[ "$MODE" == verify ]]; then mode=verify
+          elif [[ "$PUBLISH" == true && "$MODE" == refresh ]]; then mode=refresh
+          elif [[ "$PUBLISH" == true ]]; then mode=append
+          elif [[ "$LEDGER" == true ]]; then mode=ledger
+          else exit 0
+          fi
+          python -I -B scripts/publication.py pack "$mode" "$RUNNER_TEMP/data"
+          if [[ "$mode" != ledger ]]; then
+            python -I -B scripts/publication.py pages
+            echo "map_hash=$(sha256sum docs/index.html output/map/oneida_911_map.html | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.pack.outputs.mode != ''
+        with:
+          name: validated-data
+          path: ${{ runner.temp }}/data
+          if-no-files-found: error
+          retention-days: 1
+
+  assemble:
+    needs: build
+    if: needs.build.outputs.package != '' || needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.build.outputs.package != ''
+        with:
+          name: validated-data
+          path: ${{ runner.temp }}/data
+          digest-mismatch: error
+      - name: Reconstruct from trusted template and compare with tested pages
+        if: needs.build.outputs.package != ''
+        env:
+          PACKAGE: ${{ needs.build.outputs.package }}
+          MAP_HASH: ${{ needs.build.outputs.map_hash }}
+        run: |
+          python -I -B scripts/publication.py apply "$PACKAGE" "$RUNNER_TEMP/data"
+          if [[ "$PACKAGE" != ledger ]]; then
+            python -I -B geo/make_map_page.py geo/vendor/leaflet-1.9.4.css
+            test "$(sha256sum docs/index.html output/map/oneida_911_map.html | sha256sum | cut -d' ' -f1)" = "$MAP_HASH"
+          fi
+      - name: Validate Pages paths and asset hashes
+        run: python -I -B scripts/publication.py pages
       - name: Commit validated update
-        if: steps.check.outputs.publish == 'true' || steps.check.outputs.ledger == 'true'
+        if: needs.build.outputs.package != '' && inputs.mode != 'verify'
         env:
           GH_TOKEN: ${{ github.token }}
-          MODE: ${{ github.event.schedule == '49 19 * * *' && 'recovery' || inputs.mode }}
+          MODE: ${{ inputs.mode }}
         run: |
           if [[ -f archive/county-update.bin && "$MODE" == "october-november" ]]; then
             git rm archive/county-update.bin
           fi
-          if [[ -f sources/recovery_2026.json ]]; then git add sources/recovery_2026.json; fi
-          git add archive/*.enc README.md sources/report_manifest.csv docs
-          git add -u -- output
+          git add archive/*.enc README.md sources/report_manifest.csv sources/recovery_2026.json docs
+          git add -u -- output/README.md output/map/oneida_911_map.html
           if git diff --cached --quiet; then exit 0; fi
           git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Refresh validated Oneida dispatch map"
           git -c 'credential.helper=!gh auth git-credential' push origin HEAD:main
-      - uses: actions/upload-pages-artifact@v3
-        if: steps.check.outputs.publish == 'true' || steps.check.outputs.redeploy == 'true'
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: needs.build.outputs.publish == 'true'
         with:
           path: docs
   publish:
-    needs: build
+    needs: [build, assemble]
     if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -110,5 +171,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deploy
