@@ -90,6 +90,18 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 .btn:hover { background: var(--dot-soft); }
 .section-nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .section-nav .btn { font-size: .8rem; padding-inline: 10px; }
+.brief-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
+.brief-days button { display:grid; justify-items:center; gap:5px; padding:8px 0; border:1px solid transparent; background:transparent; border-radius:8px; font:inherit; font-size:.8rem; color:var(--ink-2); cursor:pointer; }
+.brief-days button:enabled:hover, .brief-days button:focus-visible { background:var(--dot-soft); border-color:var(--dot); }
+.brief-days button:disabled { cursor:default; }
+.brief-days i { width:65%; height:72px; display:flex; align-items:end; border-radius:4px; background:var(--dot-soft); }
+.brief-days i::after { content:""; width:100%; height:var(--height); background:var(--dot); border-radius:4px; }
+.brief-days button:disabled i { background:repeating-linear-gradient(135deg, transparent 0 4px,var(--line) 4px 6px); }
+.brief-days b { color:var(--ink); font-variant-numeric:tabular-nums; }
+.brief-stats { display:flex; flex-wrap:wrap; gap:18px 28px; align-items:center; }
+.profile-lists { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:16px; }
+.profile-lists div div { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px solid var(--line); font-size:.85rem; overflow-wrap:anywhere; }
+#profile-place { max-width:100%; }
 .patterns > [id] { scroll-margin-top: 12px; }
 .replay-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
 .replay-controls label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; font-size: .8rem; }
@@ -648,6 +660,8 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
       <details id="more-sections">
         <summary class="btn">More</summary>
         <div class="section-list">
+          <a class="btn" href="#weekly-section">Weekly summary</a>
+          <a class="btn" href="#profile-section">Municipality profiles</a>
           <a class="btn" href="#surge-section">Surge review</a>
           <!-- Find the story temporarily disabled: <a class="btn" href="#stories-section">Find the story</a> -->
           <a class="btn" href="#time-patterns-section">Time patterns</a>
@@ -716,6 +730,22 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
   </div>
 
   <section class="patterns" id="patterns" aria-label="Response connections, time patterns and coverage">
+    <section class="chart card" id="weekly-section">
+      <div class="chart-head"><h2>Weekly summary</h2><p id="week-range"></p></div>
+      <div class="brief-stats" id="week-stats"></div>
+      <div class="brief-days" id="week-days" aria-label="Dispatches by day"></div>
+      <div class="insight" id="week-change"></div>
+      <div class="note-sm">Uses the latest seven calendar days and the selected place, call type and responder. Select a day to replace time filters and open the map. Stripes mark missing reports.</div>
+    </section>
+    <section class="chart card" id="profile-section">
+      <div class="chart-head"><h2>Municipality profiles</h2><p>Choose a place to update the map and weekly summary. The profile follows all map filters.</p></div>
+      <div class="field"><label for="profile-place">Place</label><select id="profile-place"></select></div>
+      <div class="note-sm" id="profile-range"></div>
+      <div class="brief-stats" id="profile-stats"></div>
+      <div class="profile-lists" id="profile-lists"></div>
+      <div class="note-sm" id="profile-note"></div>
+      <div><a class="btn" href="#map">View on map</a> <a class="btn" id="profile-link">Link to this profile</a></div>
+    </section>
     <!-- Find the story temporarily disabled; retain markup for later.
     <div class="chart card wide" id="stories-section">
       <div class="chart-head"><h2>Find the story</h2><p>These comparisons describe the mix of agency dispatches, not resident risk, causes or statistical significance. Each place is compared with the rest of Oneida County, excluding that exact reporting area so the groups do not overlap. Unassigned locations and neighboring counties are excluded from both denominators. Time and responder filters apply equally to both sides; place chooses the area to investigate. Call-type and category filters restrict discoveries, but the share denominators always include all dispatch types. The year with the most covered days is analyzed separately; at least 80% calendar coverage and 28 covered dates are required. A place needs 500 dispatches and the comparison 1,000; a highlighted type needs 50 dispatches on each side, ten active dates in the place, a share ratio of 1.5 and a gap of one percentage point. Findings rank by percentage-point difference, with at most one per place and one per call type. Routine types are hidden by default: Admin &amp; proactive, traffic/citizen stops and details, summonses and vehicle-law work, fireworks, nurse navigation, nonspecific assist/EMS/traffic and call-issue labels, and labels indicating transfers or transport. This is an editorial selection, not a determination of how a call originated; transfers are not assumed to mean court transport. The checkbox includes them as candidates; denominators do not change. Reporting practices, agency coverage, facilities, visitor traffic and repeated dispatches can affect the shares. The newer reports (from July 15, 2025) omit traffic stops and premise checks; these two types are withheld whenever selected dates include newer reports even with routine types enabled. Map points are estimates; all matching assigned-place dispatches remain in evidence counts, including those without coordinates.</p></div>
@@ -1793,6 +1823,58 @@ window.loadOneidaData = async function () {
   new ResizeObserver(() => { if (lastDateN) renderTrend(lastDateN); }).observe($("trend"));
 
   // ---------- update everything from one pass over the records
+  // Use calendar offsets so gaps never pull older reports into either week.
+  const fortnight = Array.from({length:14}, (_, i) => {
+    const iso = new Date(Date.parse(D.dates.at(-1)) - (13-i)*86400000).toISOString().slice(0,10);
+    return {iso, d:dateIdx.get(iso)};
+  });
+  const profilePlace = $("profile-place");
+  profilePlace.append(...Array.from(citySel.children, node => node.cloneNode(true)));
+  profilePlace.onchange = () => { setPlace(profilePlace.value); update(); zoomToPlace(); };
+  const stat = (value, label) => `<div class="kpi"><b>${esc(String(value))}</b><span>${esc(label)}</span></div>`;
+  function renderWeekly(counts) {
+    const days = fortnight.map(({iso,d}) => ({iso,d,n:d == null ? null : counts[d]}));
+    const week = days.slice(7), prev = days.slice(0,7);
+    const covered = rows => rows.filter(x => x.n != null).length;
+    const sum = rows => rows.reduce((s,x) => s + (x.n ?? 0),0);
+    const total = sum(week), before = sum(prev), peak = Math.max(...week.map(x => x.n));
+    const short = iso => MON[+iso.slice(5,7)-1] + " " + +iso.slice(8) + (iso.slice(0,4) !== week[6].iso.slice(0,4) ? ", " + iso.slice(0,4) : "");
+    const scope = [citySel.selectedOptions[0].dataset.label, st.type >= 0 || st.group >= 0 ? typeSel.selectedOptions[0]?.dataset.label : LABEL[st.cat] || (st.cat === "ALL" ? "" : st.cat),
+      st.unit >= 0 ? D.agencies[st.unit] : LABEL[D.agencyTypes[st.agency]]].filter(Boolean);
+    $("week-range").textContent = scope.join(" · ") + " · " + short(week[0].iso) + " – " + short(week[6].iso) + ", " + week[6].iso.slice(0,4);
+    $("week-stats").innerHTML = stat(fmt(total),"agency dispatches") + stat(covered(week)+" / 7","days with reports") + stat(fmt1(total/covered(week)),"per covered day");
+    $("week-days").innerHTML = week.map(({iso,d,n}) => `<button type="button" ${n == null ? "disabled" : 'data-report="'+d+'"'} aria-label="${dateLabel(iso)}, ${n == null ? "missing report" : fmt(n)+" dispatches, open map"}">
+      <b>${n == null ? "—" : fmt(n)}</b><i style="--height:${100*n/(peak||1)}%"></i><span>${DOW[dowOf(iso)]}</span><span>${+iso.slice(8)}</span></button>`).join("");
+    const change = total-before;
+    $("week-change").textContent = covered(days) < 14 ? `Comparison unavailable · ${covered(prev)} of 7 previous days and ${covered(week)} of 7 current days have reports.`
+      : days.some(x => D.dateReportFormats[x.d] !== D.dateReportFormats[days[0].d]) ? "Comparison unavailable across reporting formats."
+      : (change ? fmt(Math.abs(change)) + (change > 0 ? " more" : " fewer") + (before ? " (" + (100*Math.abs(change)/before).toFixed(1) + "%)" : "") : "No change") +
+        ` compared with ${short(prev[0].iso)} – ${short(prev[6].iso)} (${fmt(before)} dispatches).`;
+  }
+  $("week-days").onclick = e => {
+    const b = e.target.closest("button[data-report]");
+    if (!b) return;
+    Object.assign(st,{date:+b.dataset.report,year:-1,month:-1,dow:-1,hour:-1});
+    update(); $("map").focus(); $("map").scrollIntoView();
+  };
+  function renderProfile(profile, days) {
+    profilePlace.value = st.place;
+    const {hours, categories, agencies, total} = profile;
+    const pop = D.population?.[st.place];
+    const peak = Math.max(...hours);
+    const dates = D.dates.filter((iso,d) => yearOK(d) && dateOK(d) && dowOK(d));
+    $("profile-range").textContent = ($("active-summary").textContent || "Countywide") + " · " +
+      (days === 1 ? "1 covered day" : days ? `${fmt(days)} covered days · ${dates[0]} to ${dates.at(-1)}` : "No covered dates");
+    $("profile-stats").innerHTML = stat(days ? fmt(total) : "—","dispatches") + stat(days ? fmt1(total/days) : "—","per covered day") +
+      (pop && days ? stat(fmt1(total*1000/pop),"per 1,000 residents") : "") +
+      (peak ? stat(hourLabel(hours.indexOf(peak)), hours.filter(n => n===peak).length > 1 ? "peak hour (tie)" : "peak hour") : "");
+    const list = (title, counts) => `<div><h3 class="eyebrow">${title}</h3>` + [...counts].sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0])).slice(0,3)
+      .map(([name,n]) => `<div><span>${esc(name)}</span><b>${fmt(n)}</b></div>`).join("") + "</div>";
+    $("profile-lists").innerHTML = total ? list("Top categories",categories) + list("Top agencies",agencies) : "No matching dispatches.";
+    $("profile-note").textContent = (pop ? `Cumulative rate for the selected period using ${fmt(pop)} residents (2024 estimate). ` : "") +
+      "Counts include unmapped dispatches. Missing days are excluded." + (hasNewReports(dates) ? " Newer reports omit some police activity." : "");
+  }
+
   function update() {
     if ($("qnote")) $("qnote").textContent = "";
     const focused = document.activeElement;
@@ -1808,6 +1890,8 @@ window.loadOneidaData = async function () {
     const unitN = new Float64Array(D.agencies.length), medHour = Array.from({ length: 24 }, () => new Float64Array(7));
     const medCity = new Float64Array(D.cities.length * 3), inc = { inv: 0, multi: 0, size: [0, 0, 0, 0], dispatches: 0 };
     const incidentSeen = new Set();
+    const weeklyCounts = new Uint32Array(D.dates.length);
+    const profile = {hours:Array(24).fill(0), categories:new Map(), agencies:new Map(), total:0};
     const replayByDate = new Map();
     // const storyByDate = new Map(); // Find the story temporarily disabled.
     const tentative = loc => loc[4] === "municipality" || loc[4] === "street_nearby";
@@ -1828,10 +1912,16 @@ window.loadOneidaData = async function () {
       if (mt && ma && mp && time) yearN[dateYear[d]]++;
       if (mt && my && ma && time) { cityN[c]++; if (typeCat[t] === "MEDICAL") { medCity[c * 3 + (m ? 0 : 2)]++; if (m >= 5) medCity[c * 3 + 1]++; } }
       if (mt && my && ma && mp && md) heatN[dateDow[d] * 24 + h]++;
+      if (mt && ma && mp) weeklyCounts[d]++;
       if (mt && ma && mp && mw && mh) dateN[d]++;
       if (my && ma && mp && md && mw) typeHour[t * 24 + h]++;
       if (typeCat[t] === "MEDICAL" && mt && my && ma && mp && md && mw) medHour[h][m]++;
       if (!(mt && my && ma && mp && time)) continue;
+      profile.total++;
+      profile.hours[h]++;
+      const category = LABEL[typeCat[t]] || typeCat[t], agency = D.agencies[u];
+      profile.categories.set(category, (profile.categories.get(category) || 0) + 1);
+      profile.agencies.set(agency, (profile.agencies.get(agency) || 0) + 1);
       if (!replayByDate.has(d)) replayByDate.set(d, []);
       replayByDate.get(d).push(i);
       inc.dispatches++;
@@ -1930,6 +2020,8 @@ window.loadOneidaData = async function () {
     renderPatterns(heatN, dateN);
     let daysSel = 0;
     D.dates.forEach((iso, d) => { if (yearOK(d) && dateOK(d) && dowOK(d)) daysSel++; });
+    renderWeekly(weeklyCounts);
+    renderProfile(profile, daysSel);
     renderStandout(typeN);
     renderMix(typeHour, daysSel);
     lastDateN = dateN;
@@ -1989,6 +2081,7 @@ window.loadOneidaData = async function () {
   }
   function syncUrl() {
     const qs = toQuery();
+    $("profile-link").href = (qs ? "?" + qs : location.pathname) + "#profile-section";
     try { history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash); } catch (e) {}
   }
   function fromQuery() {

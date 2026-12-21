@@ -46,6 +46,9 @@ For local checks, rebuild the CSVs and both map formats from the same inputs fir
 
 ## Interpretation
 
+- **Weekly summary** compares the seven calendar days ending on the newest dispatch date with the preceding seven. It keeps place, dispatch type and responder filters. Selecting a bar replaces time filters with that date. Missing dates stay blank. Comparisons require records on all 14 dates and a consistent reporting format. A zero previous total suppresses percentage change.
+- **Municipality profiles** follow the map filters and include unmapped dispatches. Daily averages use covered dates including those with no matches. Population rates accumulate over the selected period. The busiest hour combines matching timestamps across days. A profile link preserves the selection.
+
 - Coverage counts distinct dates with dispatch records from the earliest through the latest dispatch date, inclusive. A missing day has unknown activity.
 - The map share includes estimated locations. **Approximate placements** counts plotted dispatches that use a town estimate or a tentative street match. A dashed circle can also contain other records at the same point. Neighboring-county visibility affects the map, not the matching dispatch count.
 - What stands out compares all dispatches in the selected place, responder and period with the entire archive. Selecting a category narrows the displayed groups without changing those denominators.

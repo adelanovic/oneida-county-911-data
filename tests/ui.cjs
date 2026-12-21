@@ -978,6 +978,30 @@ async function main() {
     assert(pcObserved.coverage.includes('not annual rates'));
     const afterPlace=await evaluate(`(()=>{const c=document.querySelector('#city');c.value='T:UTICA';c.dispatchEvent(new Event('change'));return document.querySelector('#pc-list .v').childNodes[0].textContent})()`);
     assert.equal(afterPlace,pcObserved.county);
+    const placeProfile = await evaluate(`(()=>{
+      const get = id => document.getElementById(id);
+      const days = [...get('week-days').querySelectorAll('button')];
+      const result = {
+        place:get('profile-place').value, total:get('profile-stats').querySelector('b').textContent,
+        link:get('profile-link').href, days:days.length, week:get('week-stats').querySelector('b').textContent,
+        sum:days.filter(b=>!b.disabled).reduce((n,b)=>n+Number(b.querySelector('b').textContent.replaceAll(',','')),0),
+        last:days.at(-1).querySelector('b').textContent
+      };
+      days.at(-1).click();
+      result.map=get('total').textContent;
+      get('profile-place').value='T:ROME';
+      get('profile-place').dispatchEvent(new Event('change'));
+      result.city=get('city').value;
+      return result;
+    })()`);
+    assert.equal(placeProfile.place,'T:UTICA');
+    assert.equal(placeProfile.total,fmt(expected.population.all.utica));
+    assert.equal(new URL(placeProfile.link).searchParams.get('place'),'T:UTICA');
+    assert.equal(new URL(placeProfile.link).hash,'#profile-section');
+    assert.equal(placeProfile.days,7);
+    assert.equal(placeProfile.week,fmt(placeProfile.sum));
+    assert.equal(placeProfile.last,placeProfile.map);
+    assert.equal(placeProfile.city,'T:ROME');
     await navigate(pageUrl+'?year=2024&rate=annual');
     const pcAnnual=await evaluate(`({value:document.querySelector('#pc-list [data-place="T:UTICA"] .v').textContent,coverage:document.querySelector('#pc-coverage').textContent,mode:document.querySelector('#pc-scale [aria-pressed="true"]').dataset.scale})`);
     const yearDays=expected.seasonal['2024'].reduce((s,a)=>s+a.days,0);
