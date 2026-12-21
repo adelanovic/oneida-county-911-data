@@ -2067,7 +2067,7 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
       `<div class="kpi"><b>${incidents ? (100 * multi / incidents).toFixed(0) : 0}%</b><span>of incidents got 2+ agencies</span></div>`;
     const sizes = inc.size, sz = sizes.reduce((a, b) => a + b, 0) || 1;
     const sc = ["var(--q2)", "var(--q4)", "var(--q6)", "var(--q7)"], names = ["1 agency", "2 agencies", "3 agencies", "4 or more"];
-    $("resp-size").innerHTML = sizes.map((v, k) => v / sz > 0.004 ? `<span style="flex:${v};background:${sc[k]};color:${k < 2 ? '#11283d' : '#fff'}" title="${names[k]}: ${(100 * v / sz).toFixed(0)}% of incidents">${v / sz > 0.06 ? (100 * v / sz).toFixed(0) + "%" : ""}</span>` : "").join("");
+    $("resp-size").innerHTML = sizes.map((v, k) => v / sz > 0.004 ? `<span style="flex:${v};background:${sc[k]};color:${k < 2 ? '#0b0b0b' : '#fff'}" title="${names[k]}: ${(100 * v / sz).toFixed(0)}% of incidents">${v / sz > 0.06 ? (100 * v / sz).toFixed(0) + "%" : ""}</span>` : "").join("");
     $("resp-size-legend").innerHTML = names.map((n, k) => `<span><i style="background:${sc[k]}"></i>${n}</span>`).join("") + `<span style="color:var(--muted)">share of incidents</span>`;
     const top = Array.from(unitN, (n, u) => [u, n]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 10);
     const mx = top.length ? top[0][1] : 1;
