@@ -120,3 +120,12 @@ holds the historical extraction, reference files and one public test fixture.
 Later segments contain new extracted rows and log entries. The ARCHIVE_KEY
 Actions secret is required for cloud restoration. Original county-supplied
 PDFs remain outside Git. Protect write access to main and the workflow.
+
+## Missed runs
+
+The watchdog checks at 14:47 and 17:47 UTC for daily runs and at 21:17 and 23:17 UTC for recovery.
+It uses the repository Actions token to dispatch a missing run after a one-hour
+grace period. Active work is left alone. A failed or cancelled attempt requires
+review. Both workflows depend on GitHub scheduling. The backup cannot cover a
+scheduler-wide outage. Keep the workflow titles and UTC slots in .github/watchdog.py
+in sync with the primary workflow.

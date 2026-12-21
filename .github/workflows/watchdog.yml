@@ -1,0 +1,25 @@
+name: Check for missed runs
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '47 14,17 * * *'
+    - cron: '17 21,23 * * *'
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: missed-run-watchdog
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check latest due slot and dispatch only if missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/watchdog.py
