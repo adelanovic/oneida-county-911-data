@@ -47,7 +47,7 @@ For local checks, rebuild the CSVs and both map formats from the same inputs fir
 ## Interpretation
 
 - Coverage counts distinct dates with dispatch records from the earliest through the latest dispatch date, inclusive. A missing day has unknown activity.
-- The map share includes estimated locations. The town or tentative street count is a subset of plotted dispatches. A dashed circle can also contain other records at the same point. Neighboring-county visibility affects the map, not the matching dispatch count.
+- The map share includes estimated locations. **Approximate placements** counts plotted dispatches that use a town estimate or a tentative street match. A dashed circle can also contain other records at the same point. Neighboring-county visibility affects the map, not the matching dispatch count.
 - What stands out compares all dispatches in the selected place, responder and period with the entire archive. Selecting a category narrows the displayed groups without changing those denominators.
 - The trend averages available observations within three calendar days on either side, within the selected year and month filters. A single-weekday view shows the individual values only.
 
