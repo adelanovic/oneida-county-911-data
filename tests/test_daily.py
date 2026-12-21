@@ -10,6 +10,14 @@ spec.loader.exec_module(daily)
 
 
 class DailyTests(unittest.TestCase):
+    @patch.dict("os.environ", ONEIDA_RESTORED="1")
+    def test_restored_daily_import(self):
+        from scripts import snapshot
+        with patch.object(snapshot, "STATE") as state:
+            state.is_file.return_value = False
+            with self.assertRaisesRegex(ValueError, "verified snapshot"):
+                daily.ingest([])
+
     def test_listing_only_keeps_county_reports(self):
         listing = daily.Listing()
         path = "/assets/911SummaryReports/2026/12/December 4, 2026.pdf"

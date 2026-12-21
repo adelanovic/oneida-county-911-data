@@ -107,9 +107,9 @@ The aggregate summary uses dispatch dates and leaves missing days blank.
 
 ## Automated publication
 
-GitHub Actions checks the county listing daily at 13:23 UTC. New reports trigger
+GitHub Actions checks the county listing daily at 13:31 UTC. New reports trigger
 a rebuild and Python and browser checks before publication. The workflow stops
-on validation errors. Review failed runs under Actions. The separate 2026 recovery job runs at 19:43 UTC and checks up to three
+on validation errors. Review failed runs under Actions. The separate 2026 recovery job runs at 19:49 UTC and checks up to three
 dates per batch with 20 seconds between requests. It checks gaps through the latest recorded date, starting with May, June and July 15, then rotating across months. A timeout defers a date for retry. Two
 404 responses mean the known URL patterns did not resolve, which does not
 prove a report is unavailable. See sources/recovery_2026.json for results.

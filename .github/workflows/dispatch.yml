@@ -1,8 +1,9 @@
 name: Update Oneida dispatch map
+run-name: Oneida ${{ github.event.schedule == '49 19 * * *' && 'recovery' || inputs.mode || 'daily' }}
 on:
   schedule:
-    - cron: '23 13 * * *'
-    - cron: '43 19 * * *'
+    - cron: '31 13 * * *'
+    - cron: '49 19 * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -47,7 +48,7 @@ jobs:
         id: check
         env:
           ONEIDA_RESTORED: '1'
-          MODE: ${{ github.event.schedule == '43 19 * * *' && 'recovery' || inputs.mode }}
+          MODE: ${{ github.event.schedule == '49 19 * * *' && 'recovery' || inputs.mode }}
         run: |
           case "$MODE" in
             october-november) python -I -B scripts/backfill.py 2026-10-01 2026-11-04 --apply ;;
@@ -83,7 +84,7 @@ jobs:
         if: steps.check.outputs.publish == 'true' || steps.check.outputs.ledger == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          MODE: ${{ github.event.schedule == '43 19 * * *' && 'recovery' || inputs.mode }}
+          MODE: ${{ github.event.schedule == '49 19 * * *' && 'recovery' || inputs.mode }}
         run: |
           if [[ -f archive/county-update.bin && "$MODE" == "october-november" ]]; then
             git rm archive/county-update.bin

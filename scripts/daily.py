@@ -134,7 +134,7 @@ def ingest(urls, download=None):
     import os
     restored = os.environ.get("ONEIDA_RESTORED") == "1"
     if restored:
-        import snapshot
+        from scripts import snapshot
         if not snapshot.STATE.is_file():
             raise ValueError("Expected a verified snapshot")
     for m in ([] if restored else manifest):
