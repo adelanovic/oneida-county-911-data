@@ -4,6 +4,12 @@ This project extracts public county media reports, normalizes agency and call-ty
 
 The dispatch system changed on July 15, 2025. New-format reports use minute-level timestamps and omit traffic stops and premise checks; the 2025 series crosses that reporting change even though every calendar date is covered. Combined PDFs are assigned to each dispatch's `call_datetime`; `report_date` is only the nominal source-file date. The July combined PDF remains in its original `reports/2025/06/` input folder for stable provenance, but its dispatches cover July 15 through 31.
 
+## Explore the map
+
+[Overview](https://adelanovic.github.io/oneida-county-911-data/#overview) opens with the latest week and the interactive map. Use **More filters** for an exact report date, call type or responder. Open **Location details and downloads** for placement counts and CSV exports.
+
+[Communities](https://adelanovic.github.io/oneida-county-911-data/#communities), [Trends](https://adelanovic.github.io/oneida-county-911-data/#trends) and [Replay](https://adelanovic.github.io/oneida-county-911-data/#replay) show one topic at a time. Changing views keeps your filters. Use **Copy link** to share a topic with those filters. [About](https://adelanovic.github.io/oneida-county-911-data/#about) includes report coverage, source notes and a [full scrolling report](https://adelanovic.github.io/oneida-county-911-data/#report).
+
 ## Rebuild
 
 Use Python 3.13 or 3.14 (tested) and Node.js 24 for browser checks. From the repository root:

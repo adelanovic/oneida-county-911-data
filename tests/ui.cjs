@@ -192,10 +192,23 @@ async function main() {
       return result.result.value;
     };
     const pageUrl = 'http://127.0.0.1:' + server.address().port + '/docs/index.html';
+    // The full report keeps all charts visible for cross-panel keyboard and layout checks.
+    let fullReport = false;
     async function navigate(url = pageUrl) {
+      if (fullReport) url = url.split('#')[0];
       await send('Page.navigate', { url });
       for (let i = 0; i < 80; i++) {
-        if (await evaluate(`document.readyState === 'complete' && !!document.querySelector('#q') && document.querySelector('#load-status')?.hidden && !!document.querySelector('#theme [aria-pressed]')`)) return;
+        if (await evaluate(`document.readyState === 'complete' && !!document.querySelector('#q') && document.querySelector('#load-status')?.hidden && !!document.querySelector('#theme [aria-pressed]')`)) {
+          if (fullReport) {
+            await evaluate(`document.querySelector('a[href="#report"]').click()`);
+            for(let j=0;j<40;j++) {
+              if(await evaluate(`document.querySelector('.app').dataset.page === 'report'`)) return;
+              await delay(50);
+            }
+            throw new Error('Full report did not open');
+          }
+          return;
+        }
         await delay(100);
       }
       throw new Error('Page did not initialize: ' + errors.join('\n'));
@@ -228,9 +241,29 @@ async function main() {
     assert(await evaluate(`document.querySelector('#map-filters').offsetHeight===0`));
     await evaluate(`document.querySelector('#filter-toggle').click()`);
     assert(await evaluate(`document.querySelector('#map-filters').offsetHeight>0`));
-    await evaluate(`document.querySelector('#filter-toggle').click();document.querySelector('#more-sections summary').click()`);
-    assert(await evaluate(`document.querySelector('#more-sections').open && document.documentElement.scrollWidth<=320`));
-    await evaluate(`document.querySelector('#more-sections summary').click()`);
+    await evaluate(`document.querySelector('#advanced').click()`);
+    assert(await evaluate(`document.querySelector('#exact-day').offsetHeight > 0 && document.documentElement.scrollWidth<=320`));
+    await evaluate(`document.querySelector('#advanced').click();document.querySelector('#filter-toggle').click()`);
+    for (const [page, target] of Object.entries({communities:'profile-section', trends:'trend-section', replay:'replay-map', about:'coverage-section', overview:'map'})) {
+      await evaluate(`document.querySelector('.section-nav a[href="#${page}"]').click()`);
+      for(let i=0;i<30 && await evaluate(`document.querySelector('.app').dataset.page !== '${page}'`);i++) await delay(50);
+      assert(await evaluate(`document.getElementById('${target}').offsetWidth > 0 &&
+        document.querySelector('.section-nav [aria-current]').hash === '#${page}' &&
+        document.querySelector('.main').hidden === ${page!=='overview'} &&
+        document.documentElement.scrollWidth<=320`),page);
+      if (page === 'communities') {
+        await evaluate(`const profilePicker=document.querySelector('#profile-place');profilePicker.value='T:UTICA';profilePicker.dispatchEvent(new Event('change'))`);
+      }
+      if (page === 'trends') {
+        await evaluate(`document.querySelector('#topics a[href="#medical-section"]').click()`);
+        for(let i=0;i<30 && await evaluate(`document.querySelector('#medical-section').hidden`);i++) await delay(50);
+        assert(await evaluate(`document.querySelector('#medical-section').offsetWidth > 0 &&
+          document.querySelector('#trend-section').hidden && new URL(location.href).searchParams.get('place') === 'T:UTICA'`));
+      }
+    }
+    assert.equal(await evaluate(`document.querySelector('#city').value`),'T:UTICA');
+    await evaluate(`document.querySelector('#reset').click()`);
+    fullReport = true;
     await screenshot('mobile-overview');
     const covered=Object.keys(expected.comparison.dates).sort();
     const spanDays=(Date.parse(covered.at(-1))-Date.parse(covered[0]))/86400000+1;
