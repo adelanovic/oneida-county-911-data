@@ -40,7 +40,17 @@ python -I -B geo/evaluate_geocoding.py
 
 The dataset tests use rebuilt local outputs and compare every hosted binary column with its source. Browser tests serve `docs/` over local HTTP and use a temporary headless Edge profile on Windows; set `BROWSER_PATH` to a Chromium/Chrome/Edge executable on other systems. They check comparisons, incident counts, rate denominators, grouped filters, downloads, shared links, keyboard controls, themes, responsive layout, absent population data, loading/retry behavior and the standalone file. Loader tests also cover compressed and HTTP-decoded responses, corrupt downloads and older-browser handling. The geocoding evaluation compares placement methods on intersection examples; these examples are not a representative accuracy sample.
 
+Generated CSVs are local files. Pulling a published map does not refresh them.
+Use the Actions **verify** mode to test the current archive without publishing.
+For local checks, rebuild the CSVs and both map formats from the same inputs first.
+
 ## Interpretation
+
+- Coverage counts distinct dates with dispatch records from the earliest through the latest dispatch date, inclusive. A missing day has unknown activity.
+- The map share includes estimated locations. The town or tentative street count is a subset of plotted dispatches. A dashed circle can also contain other records at the same point. Neighboring-county visibility affects the map, not the matching dispatch count.
+- What stands out compares all dispatches in the selected place, responder and period with the entire archive. Selecting a category narrows the displayed groups without changing those denominators.
+- The trend averages available observations within three calendar days on either side, within the selected year and month filters. A single-weekday view shows the individual values only.
+
 
 - **Surge review** reconstructs a covered date in 15-minute dispatch intervals, with police/fire/EMS agency groups, a slider, interval/cumulative/whole-day details, agency activity, reported destinations and a CSV download. Its descriptive reference is the mean of covered same-weekday dates in the same year within six weeks before/after, excluding the selected date and all annotated weather dates. At least four reference dates are required; samples below eight are flagged. Zero matching dispatches on a covered reference day still count in the denominator. Place, responder and call-type filters apply; the review's own date replaces all page time filters. Shared links retain the review date, interval and detail window. Explore and paused Replay replace page time filters with that date. Counts describe agency dispatch activity, not confirmed weather impacts, incident totals, response performance or simultaneous busy units; reported destinations do not use estimated street points.
 - Documented weather events are marked on Report coverage and the daily trend chart. Each annotation links to an official NWS account, shows dispatch counts under the current filters, and offers date filtering or a paused Replay near the event. The metadata lives in `sources/weather_events.json`; weather context does not classify individual dispatches as weather-caused.

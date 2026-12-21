@@ -588,6 +588,8 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
   .section-nav .btn { font-size: .78rem; padding-inline: clamp(3px,1vw,8px); }
   .section-list { width: 100%; }
   .section-list .btn { padding-inline: 7px; }
+  #active-summary { overflow-wrap: anywhere; font-weight: 600; }
+  #mobile-status span+span { order: 3; flex-basis: 100%; padding: 0; border: 0; }
   .mobile-status { display: flex; width: 100%; justify-content: space-between; font-size: .76rem; }
   #map-filters .sub { display: none; }
   .filters { grid-template-columns: 100%; padding: 12px; }
@@ -607,7 +609,12 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
   .side .legend { padding: 8px 14px; }
   .screen { min-height: 730px; }
 }
-@media(min-width:761px) and (max-width:1150px) { .screen { min-height: 820px; } }
+@media(min-width:761px) and (max-width:1150px) {
+  .screen { min-height: 768px; gap: 9px; padding-block: 10px; }
+  .filters { padding-block: 9px; gap: 7px; }
+  .filter-footer { padding-top: 5px; }
+  .stats { gap: 2px; }
+}
 @media(max-width:560px) {
   header { gap: 10px 4px; }
   .seg.theme button { font-size: 0; padding: 0 6px; gap: 0; }
@@ -658,6 +665,7 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
     </header>
 
     <p class="sub mobile-status" id="mobile-status"></p>
+    <div id="active-summary" class="mobile-status sub" hidden></div>
     <button class="btn" id="filter-toggle" aria-expanded="false" aria-controls="map-filters">Filters</button>
     <div id="map-filters" class="filters" role="group" aria-label="Filters">
       <div class="field"><label for="cat">Category</label><select id="cat"></select></div>
@@ -667,7 +675,7 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
       <div class="field"><span class="eyebrow" id="year-lbl">Year / report days</span><div class="seg" id="year" role="group" aria-labelledby="year-lbl"></div></div>
       <div class="filter-footer">
       <p class="sub" id="span"></p>
-      <label class="check" for="outside"><input type="checkbox" id="outside"> Include neighboring counties</label>
+      <label class="check" for="outside"><input type="checkbox" id="outside"> Show neighboring counties on map</label>
       <div class="chips" id="chips" aria-label="Time filters"></div>
       <button type="button" class="btn" id="reset" hidden>Reset filters</button>
       <button type="button" class="btn push" id="copy" title="Copy a link to this exact view">Copy link</button>
@@ -685,7 +693,7 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
             <div><dt id="mapped-share">Mapped</dt><dd id="s-mapped"></dd></div>
             <div><dt>No location reported</dt><dd id="s-unloc"></dd></div>
             <div><dt>Location not mapped</dt><dd id="s-failed"></dd></div>
-            <div><dt>Approximate town placements</dt><dd id="s-approx"></dd></div>
+            <div><dt>Town or tentative street</dt><dd id="s-approx"></dd></div>
             <div id="s-hidden-row"><dt>Outside the county, hidden</dt><dd id="s-hidden"></dd></div>
           </dl>
           <div class="dl"><button type="button" class="link-btn" id="dl-dispatches"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Dispatches CSV</button><button type="button" class="link-btn" id="dl-places"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Places CSV</button></div>
@@ -693,7 +701,7 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
         <div class="list" id="list"></div>
         <div class="legend">
           <div class="sizes" id="sizes"></div>
-          <div class="approx"><i></i><span>Unmatched street or tentative location; select for details</span></div>
+          <div class="approx"><i></i><span>Dashed circles include town estimates or tentative street matches. Select for details.</span></div>
         </div>
       </aside>
     </div>
@@ -785,7 +793,7 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
         <p>Dispatches by report date, with a 7-day average and a separate chart for each selected year. Missing days break the line. Place, responder, call type, month, weekday and hour filters apply; the selected date is highlighted. The newer system (from July 15, 2025) omits traffic stops and premise checks. Tap a date to filter; use arrow keys to explore and Enter to select.</p>
       </div>
       <div class="trend-box" id="trend"></div>
-      <div class="legend-line"><span><i class="raw"></i>Each report day</span><span><i></i>7-day average</span><span>○ Unusual spikes</span></div>
+      <div class="legend-line"><span><i class="raw"></i>Each report day</span><span id="avg-key"><i></i>7-day average</span><span id="spike-key">○ Unusual spikes</span></div>
       <div class="insight" id="trend-insight"></div>
       <p class="note-sm" data-report-warning>Reports from July 15, 2025 omit traffic stops and premise checks.</p>
     </div>
@@ -900,14 +908,14 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
         <p>What the numbers on this page are, and what they are not.</p>
       </div>
       <div class="about-grid">
-        <div><h3>Source</h3><p>Public daily 911 media reports (PDF) published by Oneida County, New York, at <a href="https://oneidacountyny.gov/" target="_blank" rel="noopener">oneidacountyny.gov</a>. Each row in a report is one agency dispatched to a call: time, agency, call type, street and town.</p></div>
+        <div><h3>Source</h3><p>Daily and combined PDF reports supplied by Oneida County or published at <a href="https://oneidacountyny.gov/" target="_blank" rel="noopener">oneidacountyny.gov</a>. Each row in a report is one agency dispatched to a call: time, agency, call type, street and town.</p></div>
         <div><h3>Coverage has gaps</h3><p id="about-coverage"></p></div>
         <div><h3>Dispatches, not emergencies</h3><p>When fire, an ambulance and police all go to one emergency, the report lists three rows, and this page counts three dispatches. Counts here measure workload by agency, not the number of distinct incidents.</p></div>
         <div><h3>Two report formats</h3><p>The older dispatch system covers January 2024 through the morning of July 15, 2025 and gives times to the second. Reports from the newer system start that day, give times to the minute, group rows by agency, and use some different call-type names (harmonized here). They omit proactive police activity such as traffic stops and premise checks. The 2025 series crosses this reporting change: complete calendar coverage does not make the two periods directly comparable. Monthly PDFs are assigned to each dispatch's recorded date.</p></div>
         <div><h3>Call types are what dispatch heard</h3><p>A call type is the dispatcher's category when the call came in, not a confirmed outcome. Medical dispatches use Medical Priority Dispatch codes (for example 17B01 = Fall); this page groups them by complaint. The reports have no arrival or clear times, so response times cannot be measured.</p></div>
         <div><h3>How locations were placed</h3><p id="about-location"></p></div>
         <div><h3>Mutual aid</h3><p>A few dispatches went to towns in Herkimer, Oswego, Madison and Lewis counties. They count in the totals but are hidden from the map unless you turn them on or pick that county.</p></div>
-        <div><h3>Built with</h3><p>Street and town boundaries: US Census TIGER/Line 2024. Selected Utica, Whitesboro, Marcy and Rome location gaps: <a href="https://maps.oneidacountyny.gov/arcgis/rest/services/E911_CAD/E911_CAD/MapServer/0" target="_blank" rel="noopener">Oneida County public CAD road reference</a> (saved snapshot). Population: US Census Bureau 2024 estimates for cities, towns and villages. Map: Leaflet. All processing is reproducible from the original PDFs with the scripts in this project's repository.</p></div>
+        <div><h3>Built with</h3><p>Street and town boundaries: US Census TIGER/Line 2024. Additional road geometry for reviewed reporting areas: <a href="https://maps.oneidacountyny.gov/arcgis/rest/services/E911_CAD/E911_CAD/MapServer/0" target="_blank" rel="noopener">Oneida County public CAD road reference</a> (saved snapshot). Population: US Census Bureau 2024 estimates for cities, towns and villages. Map: Leaflet. All processing is reproducible from the original PDFs with the scripts in this project's repository.</p></div>
       </div>
     </div>
   </section>
@@ -1063,7 +1071,14 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
     agSel.classList.toggle("active", st.agency >= 0);
     citySel.classList.toggle("active", st.place !== "");
     renderChips();
-    $("filter-toggle").textContent = Object.keys(DEFAULT).some(k => st[k] !== DEFAULT[k]) ? "Filters · active" : "Filters";
+    const filters = [selectionLabel()];
+    if (st.cat !== "ALL") filters.push(LABEL[st.cat] || st.cat);
+    if (st.type >= 0 || st.group >= 0) filters.push(typeSel.selectedOptions[0]?.dataset.label);
+    if (st.outside) filters.push("Neighboring counties shown");
+    const summary = filters.filter(Boolean).join(" · ");
+    $("active-summary").textContent = summary;
+    $("active-summary").hidden = !summary;
+    $("filter-toggle").textContent = summary ? "Edit filters" : "Filters";
     $("reset").hidden = Object.keys(DEFAULT).every(k => st[k] === DEFAULT[k]) && flowKind === "FIRE" && pcMode === "T" && pcScale === "observed" && !cmp.common && cmp.mode === "place" && cmp.a === "T:UTICA" && cmp.b === "T:ROME" && cmp.ya === 0 && cmp.yb === D.years.length - 1 && selected == null && !userMoved && !qIn.value && !storySelection && !storyRoutine && !surge.touched;
     document.querySelectorAll("[data-hour-picker]").forEach(el => el.value = st.hour);
     const datePicker = $("report-date");
@@ -1558,8 +1573,9 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
     }
     const sel = new Float64Array(groups.length); let selTotal = 0;
     typeN.forEach((n, t) => { sel[typeGroup[t]] += n; selTotal += n; });
-    $("so-sub").textContent = `Call types over- and under-represented in ${label}${st.cat !== "ALL" ? ` (${LABEL[st.cat].toLowerCase()} dispatches)` : ""}, compared with all of Oneida County.`;
-    if (selTotal < 30) { box.innerHTML = `<p class="so-note">Only ${fmt(selTotal)} dispatches match; too few to compare reliably.</p>`; return; }
+    const scope = st.cat === "ALL" ? "" : ` Showing ${LABEL[st.cat].toLowerCase()} groups only. Category and call type do not change the totals.`;
+    $("so-sub").textContent = `Each group's share of all ${fmt(selTotal)} dispatches in ${label} versus all ${fmt(N)} in the archive.${scope}`;
+    if (selTotal < 30) { box.innerHTML = `<p class="so-note">Only ${fmt(selTotal)} dispatches in this comparison. At least 30 are required.</p>`; return; }
     const allTotal = N, rows = [];
     groups.forEach((g, i) => {
       if (st.cat !== "ALL" && groupCat[i] !== st.cat) return;
@@ -1574,11 +1590,11 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
         <span class="nm">${esc(groupLabel[r.i])}</span>
         <span class="lift ${kind}">${r.lift >= 10 ? Math.round(r.lift) : r.lift.toFixed(1)}×</span>
         <span class="meta"><span class="bars"><i class="here" style="width:${(100 * r.here / maxShare).toFixed(1)}%"></i><i class="cty" style="width:${(100 * r.cty / maxShare).toFixed(1)}%"></i></span>
-        <span>${fmt(r.n)} dispatches · ${pct(r.here)} here vs ${pct(r.cty)} county-wide</span></span></div>`;
+        <span>${fmt(r.n)} dispatches · ${pct(r.here)} here vs ${pct(r.cty)} across the archive</span></span></div>`;
     box.innerHTML =
-      `<div><h3>More common than county-wide</h3><div class="so-list">${over.length ? over.map(r => row(r, "over")).join("") : `<p class="so-note">Nothing is more than 1.3× the county rate.</p>`}</div></div>` +
-      `<div><h3>Less common</h3><div class="so-list">${under.length ? under.map(r => row(r, "under")).join("") : `<p class="so-note">Nothing is below 0.6× the county rate.</p>`}</div></div>` +
-      `<p class="so-note">Rates are each call type's share of all dispatches. Upper bar: here; lower bar: county-wide.</p>`;
+      `<div><h3>More common here</h3><div class="so-list">${over.length ? over.map(r => row(r, "over")).join("") : `<p class="so-note">No group has at least 8 dispatches and 1.3× the archive share.</p>`}</div></div>` +
+      `<div><h3>Less common</h3><div class="so-list">${under.length ? under.map(r => row(r, "under")).join("") : `<p class="so-note">No group is at or below 0.6× the archive share with at least 12 expected dispatches.</p>`}</div></div>` +
+      `<p class="so-note">Upper bar shows the selection. Lower bar shows the entire archive, including neighboring counties.</p>`;
   }
   $("so").addEventListener("click", e => { const r = e.target.closest("[data-g]"); if (r) pick.group(+r.dataset.g); });
   $("so").addEventListener("keydown", e => { const r = e.target.closest("[data-g]"); if (r && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick.group(+r.dataset.g); } });
@@ -1630,10 +1646,12 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
       const first = dayNum[ids[0]], last = dayNum[ids[ids.length - 1]];
       const x = j => pad.l + (last === first ? iw / 2 : (dayNum[ids[j]] - first) / (last - first) * iw);
       const vals = ids.map(d => dateN[d]);
+      const samples = [];
       const avg = ids.map((d, j) => {
         let sum = 0, count = 0;
         for (let k = j; k >= 0 && dayNum[d] - dayNum[ids[k]] <= 3; k--) { sum += vals[k]; count++; }
         for (let k = j + 1; k < ids.length && dayNum[ids[k]] - dayNum[d] <= 3; k++) { sum += vals[k]; count++; }
+        samples.push(count);
         return sum / count;
       });
       const ymax = Math.max(1, ...vals) * 1.08, y = v => pad.t + ih * (1 - v / ymax);
@@ -1675,19 +1693,22 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
       const previousIndex = trendCursor.get(year) ?? 0;
       const cursor = Math.min(previousIndex, ids.length - 1);
       trendCursor.set(year, cursor);
-      trendCharts.set(year, { ids, vals, avg, x, W });
+      trendCharts.set(year, { ids, vals, avg, samples, x, W });
       html += `<div class="trend-year"><h3>${year} · ${ids.length} matching report days</h3><svg data-year="${year}" viewBox="0 0 ${W} ${H}" tabindex="0" role="group" aria-label="${year} dispatch trend. Arrow keys explore report dates; Enter filters by date." aria-describedby="trend-detail-${year}">${svg}</svg><div class="trend-detail" id="trend-detail-${year}">${trendDescription(year, cursor)}</div><div class="weather-events" aria-label="${year} documented weather events">${weatherButtons(ids)}</div></div>`;
     });
     box.innerHTML = html || '<p class="so-note">No report days match these filters.</p>';
     if (focusedYear) box.querySelector(`[data-year="${focusedYear}"]`)?.focus({ preventScroll: true });
     const total = visible.reduce((sum, d) => sum + dateN[d], 0);
-    $("trend-insight").textContent = total ? `${fmt(total)} dispatches across ${fmt(visible.length)} matching report days. Missing report dates are excluded.` : "No dispatches match these filters.";
+    const singleWeekday = st.dow >= 0;
+    $("avg-key").hidden = $("spike-key").hidden = singleWeekday;
+    $("trend-insight").textContent = total ? `${fmt(total)} dispatches across ${fmt(visible.length)} matching report days. ${singleWeekday ? "One weekday selected. Each point shows that day alone." : "Averages use available days within three days either side."}` : visible.length ? "No matching dispatches on covered days." : "No reports for this period.";
   }
   const trendCursor = new Map();
   function trendDescription(year, j) {
     const chart = trendCharts.get(year); if (!chart) return "";
     const event = weatherByDate.get(D.dates[chart.ids[j]]);
-    return `${dateLabel(D.dates[chart.ids[j]])}: ${fmt(chart.vals[j])} dispatches · 7-day average ${fmt1(chart.avg[j])}${event ? `; documented weather: ${event.label}` : ""}`;
+    const average = chart.samples[j] > 1 ? ` · 7-day average ${fmt1(chart.avg[j])} (${chart.samples[j]} of 7 days)` : "";
+    return `${dateLabel(D.dates[chart.ids[j]])}: ${fmt(chart.vals[j])} dispatches${average}${event ? `; documented weather: ${event.label}` : ""}`;
   }
   function exploreTrend(svg, j) {
     const year = +svg.dataset.year, chart = trendCharts.get(year); if (!chart) return;
@@ -1735,6 +1756,7 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
     const incidentSeen = new Set();
     const replayByDate = new Map();
     // const storyByDate = new Map(); // Find the story temporarily disabled.
+    const tentative = loc => loc[4] === "municipality" || loc[4] === "street_nearby";
     let unloc = 0, failed = 0, hidden = 0, approximate = 0;
     for (let i = 0; i < N; i++) {
       const t = R.t[i], a = R.a[i], c = R.c[i], d = R.d[i], h = R.h[i], u = R.u[i], m = R.m[i];
@@ -1765,7 +1787,7 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
       }
       if (!showCity(c)) hidden++;
       else if (!R.l[i]) { if (R.q[i]) unloc++; else failed++; }
-      else { per[R.l[i] - 1]++; if (D.locations[R.l[i] - 1][4] === "municipality") approximate++; }
+      else { per[R.l[i] - 1]++; if (tentative(D.locations[R.l[i] - 1])) approximate++; }
     }
     const catN = {}; let allN = 0;
     typeN.forEach((n, t) => { catN[typeCat[t]] = (catN[typeCat[t]] || 0) + n; allN += n; });
@@ -1799,7 +1821,7 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
     const dot = css("--dot"), panel = css("--panel");
     // Largest first, so small circles stay on top and stay hoverable.
     current.forEach(([li, n]) => {
-      const loc = D.locations[li], g = pointGroup(li), approx = g.members.some(([i]) => ["municipality", "street_nearby"].includes(D.locations[i][4]));
+      const loc = D.locations[li], g = pointGroup(li), approx = g.members.some(([i]) => tentative(D.locations[i]));
       const m = L.circleMarker([loc[0], loc[1]], { renderer, radius: r(n), color: approx ? dot : panel,
         weight: approx ? 1.5 : 1, dashArray: approx ? "3 3" : null, fillColor: dot, fillOpacity: approx ? 0.12 : 0.5 });
       if (matchMedia("(hover: hover) and (pointer: fine)").matches || navigator.maxTouchPoints === 0)
@@ -1813,7 +1835,7 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
     $("total").textContent = fmt(all);
     const mappedShare = all ? 100 * located / all : 0;
     $("mapped-fill").style.width = mappedShare + "%";
-    $("mapped-share").textContent = all ? mappedShare.toFixed(1) + "% mapped" : "Mapped";
+    $("mapped-share").textContent = all ? mappedShare.toFixed(1) + "% shown" : "Shown on map";
     $("s-mapped").textContent = all ? `${fmt(located)} at ${fmt(current.length)} map ${current.length === 1 ? "point" : "points"}` : "0";
     $("s-unloc").textContent = fmt(unloc);
     $("s-failed").textContent = fmt(failed);
@@ -1827,7 +1849,7 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
       list.innerHTML = `<p class="empty">${all ? "No matching dispatches can be shown with the current map visibility settings." : "No dispatches match these filters."} ` +
         `Try a wider category, another year, or <b>Reset filters</b>.</p>`;
     } else {
-      const h = document.createElement("span"); h.className = "eyebrow"; h.textContent = "Busiest map points";
+      const h = document.createElement("span"); h.className = "eyebrow"; h.textContent = "Busiest points · bars relative to #1";
       list.append(h);
       current.slice(0, 25).forEach(([li, n], k) => {
         const [lat, lon, street, city] = D.locations[li];
@@ -2062,9 +2084,12 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
   function renderResponders(unitN, inc) {
     const total = unitN.reduce((a, b) => a + b, 0);
     const incidents = inc.inv, multi = inc.multi;
+    const share = incidents ? (100 * multi / incidents) : 0;
+    const multiLabel = !incidents ? "—" : share > 0 && share < 0.1 ? "<0.1%" :
+      share > 0 && share < 1 ? share.toFixed(1) + "%" : Math.round(share) + "%";
     $("resp-kpis").innerHTML = `<div class="kpi"><b>${fmt(inc.dispatches)}</b><span>dispatches</span></div>` +
       `<div class="kpi"><b>≈ ${fmt(Math.round(incidents))}</b><span>estimated incidents</span></div>` +
-      `<div class="kpi"><b>${incidents ? (100 * multi / incidents).toFixed(0) : 0}%</b><span>of incidents got 2+ agencies</span></div>`;
+      `<div class="kpi"><b>${esc(multiLabel)}</b><span>${incidents ? fmt(multi) + " with 2+ agencies" : "No matching incidents"}</span></div>`;
     const sizes = inc.size, sz = sizes.reduce((a, b) => a + b, 0) || 1;
     const sc = ["var(--q2)", "var(--q4)", "var(--q6)", "var(--q7)"], names = ["1 agency", "2 agencies", "3 agencies", "4 or more"];
     $("resp-size").innerHTML = sizes.map((v, k) => v / sz > 0.004 ? `<span style="flex:${v};background:${sc[k]};color:${k < 2 ? '#0b0b0b' : '#fff'}" title="${names[k]}: ${(100 * v / sz).toFixed(0)}% of incidents">${v / sz > 0.06 ? (100 * v / sz).toFixed(0) + "%" : ""}</span>` : "").join("");
@@ -2261,7 +2286,7 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
     const byPlace = cmp.mode === "place";
     $("cmp-period-label").hidden = byPlace;
     $("cmp-common").checked = cmp.common;
-    $("cmp-status").textContent = byPlace ? "Place filter replaced by A and B. Hourly profile shows the full day." : `Year filter replaced by A and B. ${st.date >= 0 ? `Exact date ${D.dates[st.date]} ignored here. ` : ""}${cmp.common ? "Shared calendar dates only." : "Each year's available dates; coverage can differ."}`;
+    $("cmp-status").textContent = byPlace ? "Place filter replaced by A and B. Hourly profile shows the full day." : `Year filter replaced by A and B. ${st.date >= 0 ? `Exact date ${D.dates[st.date]} ignored here. ` : ""}${cmp.common ? "Shared calendar dates only." : "Coverage can differ. Use shared dates for a fairer comparison."}`;
     $("cmp-scope").textContent = byPlace ? "Place selection is ignored here. Year, month, exact date, weekday, hour, call-type and agency filters apply to both summaries. Places can overlap: villages are included in their towns. Population rates use reported areas; village labels can miss dispatches reported under a town alone." : `The two chosen years replace the page's year filter. The exact-date filter is ignored here${st.date >= 0 ? ` (${D.dates[st.date]} remains selected elsewhere)` : ""}; month, weekday, hour, place, call-type and agency filters apply. ${cmp.common ? "Only month/day dates with reports in both years are included; weekday filters apply separately in each year." : "Each year uses its own available dates. Different seasons and missing reports can affect comparisons; use shared calendar dates to align coverage."}`;
     const available = [cmp.ya, cmp.yb].map(y => new Set(D.dates.filter((iso, d) => dateYear[d] === y && monthOK(d)).map(iso => iso.slice(5))));
     const shared = new Set([...available[0]].filter(md => available[1].has(md)));
@@ -2669,19 +2694,20 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
     const pct = v => `${(100 * v).toFixed(0)}%`;
     const days = D.yearDays.reduce((a, b) => a + b, 0);
     $("about-coverage").innerHTML = `The collection has reports for <b>${days}</b> days: ${D.years.map((y, i) => `<b>${D.yearDays[i]}</b> in ${y}`).join(", ")}. ` +
-      `It is what could be recovered from the county's website, not a complete archive, so a day without a report means no report was found, not that no dispatches happened. The coverage calendar shows exactly which days are included.`;
+      `The archive includes public downloads and reports supplied directly by the county. A gap means no records are available for that day. It does not establish zero activity.`;
     $("about-location").innerHTML = `The reports usually give a street and a town rather than a house number. Streets are matched to Census roads within the reported municipality, allowing a 200 m boundary tolerance. Reviewed locations across county municipalities use saved Oneida County CAD road references, with exact name matching and the same boundary check. Ramp, exit and travel-direction qualifiers are preserved; an unresolved qualifier is not silently replaced by the main road. Separate matching road stretches are flagged as ambiguous. These points use road-length weighting; named complex/access features are approximate and do not establish a building or entrance. Current reference geometry may differ from historical conditions. Plausible address-range weights guide placement; these are not verified address counts. Circles combine matching dispatches at the same estimated point. Select a point for its reported-location breakdown; original streets and coordinates remain in dispatch downloads. Unmatched streets are grouped at an approximate municipality point, not an incident site. ` +
       `The dispatch-weighted median modeled mean straight-line distance is <b>${med == null ? "unavailable" : fmt(Math.round(med / 10) * 10) + " m"}</b>. This describes assumed street-location distributions, not measured distances to actual incidents or a verified accuracy percentage; long rural roads have greater uncertainty. ` +
-      `<b>${pct(town / N)}</b> of dispatches have a reported street that could not be matched and use an approximate municipality point (dashed circles). ` +
+      `<b>${pct(town / N)}</b> of dispatches use a town estimate. Dashed circles include town estimates or tentative street matches. ` +
       `<b>${pct(none / N)}</b> have no reported location and remain unmapped; <b>${fmt(failed)}</b> have a reported location that could not be mapped. Coordinates printed in a report are preserved individually.`;
   }
 
   const days = D.yearDays.reduce((a, b) => a + b, 0);
   const firstDay = D.dates[0], latestDay = D.dates.at(-1);
-  const gaps = 1 + Math.round((Date.parse(latestDay) - Date.parse(firstDay)) / 86400000) - days;
+  const spanDays = 1 + Math.round((Date.parse(latestDay) - Date.parse(firstDay)) / 86400000);
+  const gaps = spanDays - days;
   const readableDay = iso => new Date(iso).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
-  $("span").innerHTML = `<span>Reports through <b>${readableDay(latestDay)}</b></span><span>${fmt(days)} days since ${readableDay(firstDay)}</span><a href="#coverage-section">${fmt(gaps)} missing days</a>`;
-  $("mobile-status").innerHTML = `<span>Through <b>${readableDay(latestDay)}</b></span><a href="#coverage-section">${fmt(gaps)} missing days</a>`;
+  $("span").innerHTML = `<span>Reports through <b>${readableDay(latestDay)}</b></span><span>${fmt(days)} of ${fmt(spanDays)} days covered since ${readableDay(firstDay)}</span><a href="#coverage-section">${fmt(gaps)} missing days</a>`;
+  $("mobile-status").innerHTML = `<span>Through <b>${readableDay(latestDay)}</b></span><span>${fmt(days)} of ${fmt(spanDays)} days covered</span><a href="#coverage-section">${fmt(gaps)} missing days</a>`;
   const toggle = $("filter-toggle");
   toggle.onclick = () => toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
   const more = $("more-sections");
@@ -3111,20 +3137,20 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
   new ResizeObserver(() => { if (surgeCache) renderSurge(); }).observe($("surge-chart"));
 
   const helpSections = [
-    ["surge-section", "See how dispatch activity changed throughout a day."],
+    ["surge-section", "Compare 15-minute dispatch counts with similar days. The selected hour does not limit this chart."],
     // ["stories-section", "What stands out locally? Compare a place's dispatch mix with the rest of Oneida County, then inspect or share the evidence."],
-    ["replay-section", "Watch recorded dispatches unfold. Choose a date, press Play or seek through the day. Page filters apply."],
-    ["time-patterns-section", "Dispatches per report day by hour and weekday. Select a square, hour or day to filter."],
+    ["replay-section", "Replay recorded dispatches at estimated locations. This is historical activity. Travel and response times are unavailable."],
+    ["time-patterns-section", "Compare dispatches per covered day. All hours and weekdays stay visible."],
     ["coverage-section", "Darker days have more dispatches. Outlined dates have no records. Select a day to filter."],
-    ["flows-section", "Connections show response patterns, not vehicle journeys or confirmed mutual aid. Select a connection to filter."],
-    ["trend-section", "Daily dispatches and a 7-day average. Select a date to filter; missing days break the line."],
-    ["mix-section", "Dispatches per report day by hour. Select a call type to filter."],
-    ["responders-section", "Agency dispatches and estimated incidents for the current filters. Select an agency to filter."],
-    ["medical-section", "Priority shares among coded medical dispatches, by hour. Select an hour to filter."],
-    ["population-section", "Dispatches per 1,000 residents across the covered dates. The tick marks the county benchmark."],
+    ["flows-section", "Connections link each agency’s most-served town to other destinations. A selected town can be at either end."],
+    ["trend-section", "Select a day to filter. Gaps break the line. Covered dates with zero matches stay visible."],
+    ["mix-section", "Compare hourly patterns across the full day. Each chart has its own scale. Select a call type to filter."],
+    ["responders-section", "One incident can involve several agencies. The percentage counts all agencies on each matching incident, even when filtered."],
+    ["medical-section", "Priority shares use only medical calls with a priority code. The chart shows all hours."],
+    ["population-section", "Dispatches per 1,000 residents for the covered dates. The tick marks the county rate."],
     ["compare-section", "Compare dispatch activity for two places or years. Inspect the full-day hourly profile below."],
-    ["police-section", "Estimated dispatch-type shares, not confirmed officer activity. Select a department to filter."],
-    ["outside-section", "Share beyond the most-served town, not beyond a service boundary or confirmed mutual aid. Select an agency to filter."],
+    ["police-section", "Call types suggest how activity began. The split includes all call types, even when a category is selected."],
+    ["outside-section", "Selecting a place narrows the agency list. Percentages use all known destinations, including other towns."],
     ["about", "Sources, coverage, definitions and methodology."]
   ];
   helpSections.forEach(([id, summary]) => {

@@ -26,6 +26,9 @@ function datasetCounts() {
   const county = header.indexOf('county'), kind = header.indexOf('agency_type'), agency = header.indexOf('agency');
   const categoryColumn=header.indexOf('category'),priorityColumn=header.indexOf('mpds_level'),datetimeColumn=header.indexOf('call_datetime');
   const comparison={towns:{},dates:{}};
+  const audit={utica:0,medical:0,fire:new Map(),tentative:0};
+  const incident=header.indexOf('incident_cluster_id'), clusterSize=header.indexOf('agencies_in_cluster');
+  const precision=header.indexOf('geo_precision');
   const surgeEvents=['2024-02-28','2024-02-29','2024-07-16','2025-06-22'];
   const surgeStats={all:{},utica:{},fire:{}};
   const surgeDateMs=iso=>Date.parse(iso+'T00:00:00Z');
@@ -47,6 +50,12 @@ function datasetCounts() {
   const population = { all: { known: 0, unknown: 0, utica: 0 }, years: {} };
   for (const line of lines.slice(1)) {
     const f = split(line); total++;
+    if(f[town]==='UTICA' && f[datetimeColumn].startsWith('2026-')){
+      audit.utica++;
+      if(f[categoryColumn]==='MEDICAL') audit.medical++;
+      if(f[categoryColumn]==='FIRE_HAZARD') audit.fire.set(f[incident],+f[clusterSize]);
+    }
+    if(['','ONEIDA'].includes(f[county]) && ['municipality','street_nearby'].includes(f[precision])) audit.tentative++;
     if(['LOCAL_POLICE','SHERIFF','STATE_POLICE','CAMPUS_POLICE'].includes(f[kind]))
       policeCounts[officerTypes.has(f[response]) ? 0 : adminTypes.test(f[response]) ? 1 : 2]++;
     const callDate=f[datetimeColumn].slice(0,10);
@@ -121,7 +130,7 @@ function datasetCounts() {
     const home = [...a.towns].sort((a, b) => b[1] - a[1])[0][0];
     return [name, { known: a.known, unknown: a.unknown, out: a.known - a.dests.get(home) }];
   }));
-  return { total, surgeStats, whitestown, whitesboro, fireUnknown, outside, population, comparison, seasonal:plain(seasonal), seasonalMonday:plain(seasonalMonday), policeMonths, policeDates, policeCounts, medical, discoveries, localProfiles };
+  return { total, audit, surgeStats, whitestown, whitesboro, fireUnknown, outside, population, comparison, seasonal:plain(seasonal), seasonalMonday:plain(seasonalMonday), policeMonths, policeDates, policeCounts, medical, discoveries, localProfiles };
 }
 
 async function main() {
@@ -197,7 +206,8 @@ async function main() {
     await send('Network.setBlockedURLs', { urls: ['*fonts.googleapis.com*', '*fonts.gstatic.com*', '*cdnjs.cloudflare.com*'] });
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await navigate();
-    assert.equal(await evaluate(`document.querySelector('#total').textContent`), fmt(expected.total));
+    assert.equal(await evaluate(`document.querySelector('#total').textContent`), fmt(expected.total),
+      'The map and local CSV totals differ. Rebuild both from the same report manifest before auditing the site.');
     const initialGeometry = await evaluate(`({bottom:document.querySelector('#map').getBoundingClientRect().bottom, height:innerHeight})`);
     assert(initialGeometry.bottom <= initialGeometry.height + 1, 'Desktop map must fit the first screen: ' + JSON.stringify(initialGeometry));
     async function screenshot(name) {
@@ -222,6 +232,27 @@ async function main() {
     assert(await evaluate(`document.querySelector('#more-sections').open && document.documentElement.scrollWidth<=320`));
     await evaluate(`document.querySelector('#more-sections summary').click()`);
     await screenshot('mobile-overview');
+    const covered=Object.keys(expected.comparison.dates).sort();
+    const spanDays=(Date.parse(covered.at(-1))-Date.parse(covered[0]))/86400000+1;
+    assert(await evaluate(`document.querySelector('#mobile-status').innerText.includes('${fmt(covered.length)} of ${fmt(spanDays)} days covered')`));
+    assert.equal(await evaluate(`document.querySelector('#s-approx').textContent`),fmt(expected.audit.tentative));
+    await navigate(pageUrl+'?year=2026&place=T%3AUTICA&cat=MEDICAL');
+    const filteredAudit=await evaluate(`[...document.querySelectorAll('#active-summary,#so-sub,#total')].map(e=>e.innerText)`);
+    assert.match(filteredAudit[0],/Utica.*2026.*medical/i);
+    assert.equal(filteredAudit[1],fmt(expected.audit.medical));
+    assert(filteredAudit[2].includes(fmt(expected.audit.utica)) && filteredAudit[2].includes(fmt(expected.total)));
+    assert(await evaluate(`document.querySelector('#active-summary').offsetHeight>0 && document.documentElement.scrollWidth<=320`));
+    await screenshot('filtered-mobile');
+    await navigate(pageUrl+'?year=2026&place=T%3AUTICA&cat=FIRE_HAZARD');
+    const share=100*[...expected.audit.fire.values()].filter(k=>k>1).length/expected.audit.fire.size;
+    const display=await evaluate(`document.querySelector('#resp-kpis .kpi:last-child b').textContent`);
+    if(share>0 && share<1) assert.equal(display,share<0.1?'<0.1%':share.toFixed(1)+'%');
+    await navigate(pageUrl+'?year=2026&day=mon');
+    assert(await evaluate(`document.querySelector('#avg-key').hidden && !document.querySelector('#trend-detail-2026').innerText.includes('average')`));
+    await navigate(pageUrl);
+    assert(await evaluate(`document.querySelector('#trend-detail-2024').innerText.includes('4 of 7 days')`));
+    console.log('PASS: audit examples match source counts, filter scope and partial windows');
+
     await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
     console.log('PASS: initial page works with external fonts and CDN blocked');
     for (const width of [1440,320]) {
