@@ -204,14 +204,14 @@ async function main() {
       const result = await send('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(path.join(profile, name + '.png'), Buffer.from(result.data, 'base64'));
     }
-    const summary = await evaluate(`({
+    const mapSummary = await evaluate(`({
       bar:parseFloat(document.querySelector('#mapped-fill').style.width),
       share:parseFloat(document.querySelector('#mapped-share').textContent),
       size:parseFloat(getComputedStyle(document.querySelector('#total')).fontSize),
       rank:document.querySelector('#list .row').style.getPropertyValue('--share')
     })`);
-    assert(summary.bar>0 && summary.bar<=100 && Math.abs(summary.bar-summary.share)<.051);
-    assert(summary.size>=30 && summary.rank==='100%');
+    assert(mapSummary.bar>0 && mapSummary.bar<=100 && Math.abs(mapSummary.bar-mapSummary.share)<.051);
+    assert(mapSummary.size>=30 && mapSummary.rank==='100%');
     await screenshot('desktop');
     assert(await evaluate(`document.querySelector('#span').textContent.includes('missing days')`));
     await send('Emulation.setDeviceMetricsOverride',{width:320,height:844,deviceScaleFactor:1,mobile:true});
