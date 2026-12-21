@@ -12,10 +12,10 @@
 /* Layout: first screen is the map tool (filters on top, map left, ranked list right); time patterns and the
    coverage calendar follow below and answer to the same filters. Stacks on phones. */
 :root {
-  --bg: #eef0f1; --panel: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #75746f; --line: #d6d9dc;
-  --land: #fafaf8; --town: #aeb3b8; --road: #b38a4f; --road-2: #cfb58a; --street: #d2d5d8; --street-2: #e1e3e5;
-  --street-ink: #6b6e72; --water: #cddff0; --dot: #2a78d6; --dot-soft: rgba(42,120,214,.16); --select: #0b0b0b;
-  --focus: #2a78d6; --trend-avg: #184f95;
+  --bg: #eef3f7; --panel: #ffffff; --ink: #11283d; --ink-2: #435a70; --muted: #576e80; --line: #d5e0e8;
+  --land: #fdfdf9; --town: #aec1c9; --road: #b38a4f; --road-2: #cfb58a; --street: #d2d5d8; --street-2: #e1e3e5;
+  --street-ink: #6b6e72; --water: #c4e1ef; --dot: #0963bf; --dot-soft: rgba(42,120,214,.16); --select: #11283d;
+  --focus: #0963bf; --trend-avg: #184f95;
   /* sequential blue, light -> dark (q0 = no dispatches); q1-q7 and bars are the same in both themes */
   --q0: #eef3f9; --q1: #cde2fb; --q2: #9ec5f4; --q3: #6da7ec; --q4: #3987e5; --q5: #256abf; --q6: #184f95; --q7: #0d366b;
   --bar: #5598e7; --bar-on: #184f95;
@@ -24,16 +24,16 @@
   --f-body: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #121313; --panel: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #94938d; --line: #34352f;
-  --land: #1e1f1e; --town: #4d5156; --road: #9c7d4c; --road-2: #7a6646; --street: #45484d; --street-2: #36383c;
-  --street-ink: #9a9da2; --water: #1c2c3b; --dot: #3987e5; --dot-soft: rgba(57,135,229,.2); --select: #f0efec;
+  --bg: #091421; --panel: #112235; --ink: #f2f7fc; --ink-2: #c0d0e0; --muted: #9cb2c6; --line: #293e52;
+  --land: #182f43; --town: #436379; --road: #9c7d4c; --road-2: #7a6646; --street: #38546a; --street-2: #2c475c;
+  --street-ink: #9a9da2; --water: #10314a; --dot: #46bffc; --dot-soft: rgba(57,135,229,.2); --select: #f2f7fc;
   --focus: #6da7ec; --trend-avg: #9ec5f4;
   --q0: #2a2d31; /* the blue scale q1-q7 and bars are shared with light mode */
   color-scheme: dark; } }
 :root[data-theme="dark"] {
-  --bg: #121313; --panel: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #94938d; --line: #34352f;
-  --land: #1e1f1e; --town: #4d5156; --road: #9c7d4c; --road-2: #7a6646; --street: #45484d; --street-2: #36383c;
-  --street-ink: #9a9da2; --water: #1c2c3b; --dot: #3987e5; --dot-soft: rgba(57,135,229,.2); --select: #f0efec;
+  --bg: #091421; --panel: #112235; --ink: #f2f7fc; --ink-2: #c0d0e0; --muted: #9cb2c6; --line: #293e52;
+  --land: #182f43; --town: #436379; --road: #9c7d4c; --road-2: #7a6646; --street: #38546a; --street-2: #2c475c;
+  --street-ink: #9a9da2; --water: #10314a; --dot: #46bffc; --dot-soft: rgba(57,135,229,.2); --select: #f2f7fc;
   --focus: #6da7ec; --trend-avg: #9ec5f4;
   --q0: #2a2d31; /* the blue scale q1-q7 and bars are shared with light mode */
   color-scheme: dark; }
@@ -45,7 +45,7 @@ body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--f-body); 
 .screen { height: 100vh; height: 100dvh; min-height: min-content; display: flex; flex-direction: column; gap: 12px; padding-block: 14px; box-sizing: border-box; }
 
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 24px; }
-header .sub { flex: 1 1 28rem; }
+
 .theme { height: 32px; font-size: .82rem; }
 .seg.theme button { padding: 0 10px; align-items: center; gap: 5px; }
 .theme svg { width: 14px; height: 14px; align-self: center; }
@@ -135,7 +135,7 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 .tally { padding: 14px 16px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
 .tally-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .big { font: 600 2rem/1 var(--f-display); font-variant-numeric: tabular-nums; }
-.tally-head span:last-child { color: var(--ink-2); font-size: .86rem; }
+
 .stats { margin: 0; display: grid; gap: 3px; font-size: .82rem; }
 .stats div { display: flex; justify-content: space-between; gap: 12px; }
 .stats dt { color: var(--ink-2); }
@@ -350,7 +350,7 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 
 
 /* ---- responders, urgency, per-capita, compare */
-:root { --cmp-a: #2a78d6; --cmp-b: #eb6834; }
+:root { --cmp-a: #0963bf; --cmp-b: #eb6834; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cmp-a: #3987e5; --cmp-b: #d95926; } }
 :root[data-theme="dark"] { --cmp-a: #3987e5; --cmp-b: #d95926; }
 .kpis { display: flex; flex-wrap: wrap; gap: 10px 28px; }
@@ -399,7 +399,7 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 
 
 /* ---- policing mix, response flows */
-:root { --c1: #2a78d6; --c2: #eb6834; --c3: #1baf7a; }
+:root { --c1: #0963bf; --c2: #eb6834; --c3: #1baf7a; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c1: #3987e5; --c2: #d95926; --c3: #199e70; } }
 :root[data-theme="dark"] { --c1: #3987e5; --c2: #d95926; --c3: #199e70; }
 .mixbar { grid-column: 1 / -1; display: flex; height: 10px; border-radius: 3px; overflow: hidden; gap: 1px; background: var(--dot-soft); }
@@ -466,7 +466,7 @@ body:has(#chart-help-dialog[open]) #map .leaflet-tooltip { display: none; }
 .leaflet-control-attribution { background: var(--panel) !important; color: var(--muted); font-size: 10px; }
 
 @media (max-width: 760px) {
-  .section-nav { flex-wrap: nowrap; overflow-x: auto; padding: 3px 2px 8px; }
+  .section-nav { flex-wrap: nowrap; }
   .section-nav .btn { flex: 0 0 auto; min-height: 44px; }
   .screen { height: auto; min-height: 0; }
   .main { height: auto; grid-template-columns: minmax(0, 1fr); }
@@ -485,9 +485,8 @@ body:has(#chart-help-dialog[open]) #map .leaflet-tooltip { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .leaflet-zoom-anim .leaflet-zoom-animated { transition: none !important; } }
 #filter-toggle { display: none; }
-.section-nav { position: relative; gap: 2px; border-bottom: 1px solid var(--line); }
+.section-nav { position: relative; }
 .section-nav .btn { border: 0; font-weight: 600; }
-.section-nav > a:first-child { color: var(--ink); box-shadow: inset 0 -3px var(--dot); border-radius: 0; }
 .section-nav summary::after { content: "\2304"; margin-left: 5px; }
 .section-nav details[open] summary::after { transform: rotate(180deg); }
 .section-list { position: absolute; z-index: 1100; top: 100%; left: 0; background: var(--panel);
@@ -496,17 +495,126 @@ body:has(#chart-help-dialog[open]) #map .leaflet-tooltip { display: none; }
   padding: 6px; box-sizing: border-box; max-height: 60vh; overflow: auto; }
 .section-list .btn { min-height: 40px; height: auto; padding-block: 6px; }
 .sub a { color: var(--ink); text-underline-offset: 3px; white-space: nowrap; }
-header .sub { text-wrap: balance; }
+
 @media (max-width: 760px) {
   #filter-toggle { display: flex; justify-content: space-between; min-height: 44px; background: var(--panel); }
   #filter-toggle::after { content: "+"; font-size: 1.25rem; }
   #filter-toggle[aria-expanded=true]::after { content: "\2212"; }
   #filter-toggle[aria-expanded=false] + .filters { display: none; }
-  .section-nav { overflow: visible; padding: 0; justify-content: space-between; }
-  .section-nav .btn { padding-inline: clamp(2px, 1vw, 8px); font-size: .78rem; }
-  .section-list .btn { padding-inline: 8px; }
+  .section-nav { justify-content: space-between; }
+
+}
+
+/* Map workspace */
+:root { --shadow: 0 3px 12px rgb(4 25 46 / 5%); --tint: color-mix(in srgb,var(--dot) 7%,var(--panel)); }
+.app { padding-inline: clamp(12px,1.5vw,32px); }
+.screen { padding-block: 16px; gap: 14px; }
+header { justify-content: space-between; gap: 10px 20px; }
+h1 { display: flex; align-items: center; font: 720 1.36rem/1.1 var(--f-body); letter-spacing: -.045em; white-space: nowrap; }
+.emblem { width: 38px; margin-right: 11px; color: var(--dot); }
+h1 strong { color: var(--dot); margin-left: .24em; }
+h2 { letter-spacing: -.01em; font-size: 1.36rem; }
+.section-nav { border: 0; gap: 4px; padding: 0; }
+.section-nav .btn { gap: 7px; color: var(--ink-2); border-radius: 8px; font-size: .88rem; padding-inline: 13px; }
+.section-nav > a:first-child { background: var(--dot-soft); box-shadow: none; color: var(--dot); border-radius: 8px; }
+.section-list { top: calc(100% + 6px); right: 0; left: auto; width: min(28rem, 90vw); z-index: 1200; }
+.seg.theme { border-radius: 10px; padding: 3px; height: 36px; font-size: .78rem; }
+.seg.theme button { border: 0; border-radius: 7px; }
+.seg.theme button[aria-pressed=true] { background: var(--dot-soft); color: var(--dot); font-weight: 600; }
+.card, #map, .filters { border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+.filters { display: grid; grid-template-columns: 1fr 1.25fr 1.12fr 1fr auto; gap: 12px; padding: 15px 16px 9px; background: var(--panel); }
+.field label, .eyebrow { font-weight: 650; font-size: .68rem; letter-spacing: .095em; }
+.filters select:is(#cat,#type,#agency,#city) { width: 100%; }
+.filters select, #year { font-size: .84rem; border-radius: 8px; }
+#year button { align-items: center; padding-inline: 10px; }
+#year button[aria-pressed=true], .btn#copy { background: var(--dot); color: var(--panel); border-color: transparent; font-weight: 650; }
+#year button[aria-pressed=true] small { opacity: 1; }
+.filter-footer { grid-column: 1/-1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 15px; border-top: 1px solid var(--line); padding-top: 8px; }
+.sub { display: flex; align-items: center; gap: 6px 13px; flex-wrap: wrap; font-size: .8rem; margin-right: auto; }
+.sub a { color: var(--dot); font-weight: 600; text-decoration: none; }
+.sub a:hover { text-decoration: underline; }
+.sub span+span { border-left: 1px solid var(--line); padding-left: 13px; }
+.filter-footer .check, .filter-footer .btn { font-size: .8rem; min-height: 32px; height: auto; }
+#copy { margin: 0; gap: 8px; border-radius: 8px; }
+#copy:hover { filter: brightness(1.1); }
+#copy::before { content: ""; width: 10px; height: 11px; border: 1.5px solid; border-radius: 2px; box-shadow: -3px -3px 0 -1px var(--dot),-3px -3px 0 0 currentColor; }
+.mobile-status { display: none; }
+.main { grid-template-columns: minmax(0,1fr) clamp(330px,25vw,400px); gap: 14px; }
+#map { background: radial-gradient(ellipse at center,var(--panel),var(--bg)); }
+.side { overflow: hidden; }
+.tally { background: linear-gradient(130deg,var(--tint),var(--panel)); padding: 16px 18px; gap: 10px; }
+.tally-head { display: grid; gap: 5px; }
+.tally-head .big { font: 740 2.45rem/1 var(--f-body); color: var(--ink); letter-spacing: -.055em; }
+.mapped-meter { height: 6px; background: var(--line); border-radius: 8px; overflow: hidden; }
+#mapped-fill { height: 100%; background: linear-gradient(90deg,var(--dot),#10b6a2); }
+.stats { font-size: .79rem; gap: 4px; }
+.stats dd { text-align: right; font-weight: 600; }
+#mapped-share { color: var(--dot); font-weight: 650; }
+.dl { gap: 8px; }
+.dl button { flex: 1 1 auto; display: flex; justify-content: center; align-items: center; gap: 6px; font-size: .76rem; font-weight: 600; color: var(--ink); background: var(--panel); text-decoration: none; border: 1px solid var(--line); padding: 7px 5px; border-radius: 7px; }
+.dl button:hover { background: var(--dot-soft); }
+.dl svg { color: var(--dot); }
+.list { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.list .eyebrow { padding: 10px 18px 8px; }
+.row { font-size: .83rem; padding: 8px 18px; align-items: center; }
+.row .rk { display: grid; place-items: center; width: 24px; height: 24px; background: var(--tint); color: var(--dot); font-weight: 650; border-radius: 7px; }
+.row .nm { font-weight: 600; }
+.row .nm small { font-weight: 400; }
+.row .ct { text-align: right; min-width: 55px; }
+.row .ct::after { display: block; content: ""; height: 3px; margin-top: 4px; background: linear-gradient(to right,var(--dot) var(--share),var(--line) var(--share)); border-radius: 2px; }
+.legend { background: var(--tint); padding: 10px 18px; }
+.search, .map-home { box-shadow: var(--shadow); }
+#map .leaflet-bar { border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.chart-head h2 { display: flex; align-items: center; gap: 9px; }
+.chart-head h2::before { content: ""; width: 4px; height: .85em; border-radius: 2px; background: var(--dot); flex: none; }
+@media(max-width:1150px) {
+  .filters { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .filters .field:nth-child(5) { grid-column: 1/-1; align-items: start; }
+  .section-nav .btn { padding-inline: 7px; }
+  .section-nav > a svg { display: none; }
+}
+@media(max-width:930px) {
+  .section-nav { order: 3; flex-basis: 100%; }
+  .main { grid-template-columns: minmax(0,1fr) 19rem; }
+  .filter-footer .sub span+span { display: none; }
+  #map-filters select { padding-right: 12px; }
+}
+@media(max-width:760px) {
+  .main { grid-template-columns: 100%; }
+  .screen { gap: 10px; padding-block: 12px; }
+  h1 { font-size: 1.1rem; }
+  .emblem { width: 31px; margin-right: 7px; }
+  .section-nav { border-bottom: 1px solid var(--line); padding-bottom: 6px; gap: 0; }
+  .section-nav .btn { font-size: .78rem; padding-inline: clamp(3px,1vw,8px); }
+  .section-list { width: 100%; }
+  .section-list .btn { padding-inline: 7px; }
+  .mobile-status { display: flex; width: 100%; justify-content: space-between; font-size: .76rem; }
+  #map-filters .sub { display: none; }
+  .filters { grid-template-columns: 100%; padding: 12px; }
+  .filters select, .filter-footer .btn, .dl button { min-height: 44px; }
+  #year { width: 100%; }
+  #year button { padding-inline: 6px; }
+  .filters .field:nth-child(5) { width: 100%; }
+  .filter-footer .check { font-size: .78rem; }
+  .tally, .legend, .row { padding-inline: 12px; }
+  .tally-head .big { font-size: 2.1rem; }
+  .side .list { flex: auto; }
+}
+@media(min-width:761px) and (max-height:810px) {
+  .tally { gap: 6px; padding: 12px 14px; }
+  .tally-head .big { font-size: 2rem; }
+  .stats { gap: 2px; }
+  .side .legend { padding: 8px 14px; }
+  .screen { min-height: 730px; }
+}
+@media(min-width:761px) and (max-width:1150px) { .screen { min-height: 820px; } }
+@media(max-width:560px) {
+  header { gap: 10px 4px; }
+  .seg.theme button { font-size: 0; padding: 0 6px; gap: 0; }
+  .seg.theme button:first-child { font-size: .72rem; }
 }
 </style>
+
 
 <div id="load-status" role="status" style="position:fixed;top:16px;right:16px;z-index:10000;padding:16px;box-sizing:border-box;max-width:calc(100vw - 32px);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px">
   <span id="load-message">Loading dispatch records…</span>
@@ -516,32 +624,12 @@ header .sub { text-wrap: balance; }
 <div class="app" inert aria-busy="true">
   <div class="screen">
     <header>
-      <h1>Oneida County 911 Call Map</h1>
-      <p class="sub" id="span"></p>
-      <div class="seg theme" id="theme" role="group" aria-label="Color theme">
-        <button type="button" data-theme="auto" title="Follow your system setting">Auto</button>
-        <button type="button" data-theme="light" title="Light theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Light</button>
-        <button type="button" data-theme="dark" title="Dark theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>Dark</button>
-      </div>
-    </header>
-
-    <button class="btn" id="filter-toggle" aria-expanded="false" aria-controls="map-filters">Filters</button>
-    <div id="map-filters" class="filters" role="group" aria-label="Filters">
-      <div class="field"><label for="cat">Category</label><select id="cat"></select></div>
-      <div class="field"><label for="type">Call type</label><select id="type"></select></div>
-      <div class="field"><label for="city">City / town / village</label><select id="city"></select></div>
-      <div class="field"><label for="agency">Responder</label><select id="agency"></select></div>
-      <div class="field"><span class="eyebrow" id="year-lbl">Year · report days</span><div class="seg" id="year" role="group" aria-labelledby="year-lbl"></div></div>
-      <label class="check" for="outside"><input type="checkbox" id="outside"> Show mutual-aid dispatches in neighboring counties</label>
-      <div class="chips" id="chips" aria-label="Time filters"></div>
-      <button type="button" class="btn" id="reset" hidden>Reset filters</button>
-      <button type="button" class="btn push" id="copy" title="Copy a link to this exact view">Copy link</button>
-    </div>
+      <h1><svg class="emblem" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="currentColor"/><path d="M20 34Q7 22 9 14a11.5 11.5 0 0 1 22 0q2 8-11 20Z" fill="var(--panel)"/><path d="M6 19h9l3-6 4 11 3-5h9" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linejoin="round"/></svg>Oneida County <strong>911</strong></h1>
     <nav class="section-nav" aria-label="Jump to a section">
-      <a class="btn" href="#map">Map</a>
-      <a class="btn" href="#replay-section">Replay</a>
-      <a class="btn" href="#trend-section">Trends</a>
-      <a class="btn" href="#coverage-section">Coverage</a>
+      <a class="btn" href="#map"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>Map</a>
+      <a class="btn" href="#replay-section"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7M18 2v4h-4M10 8l6 4-6 4z"/></svg>Replay</a>
+      <a class="btn" href="#trend-section"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-10M15 5h6v6"/></svg>Trends</a>
+      <a class="btn" href="#coverage-section"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v16H3zM7 3v4m10-4v4M3 10h18M7 14h2m3 0h2m3 0h.1M7 17h2"/></svg>Coverage</a>
       <details id="more-sections">
         <summary class="btn">More</summary>
         <div class="section-list">
@@ -562,20 +650,45 @@ header .sub { text-wrap: balance; }
         </div>
       </details>
     </nav>
+      <div class="seg theme" id="theme" role="group" aria-label="Color theme">
+        <button type="button" data-theme="auto" title="Follow your system setting">Auto</button>
+        <button type="button" aria-label="Light theme" data-theme="light" title="Light theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Light</button>
+        <button type="button" aria-label="Dark theme" data-theme="dark" title="Dark theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>Dark</button>
+      </div>
+    </header>
+
+    <p class="sub mobile-status" id="mobile-status"></p>
+    <button class="btn" id="filter-toggle" aria-expanded="false" aria-controls="map-filters">Filters</button>
+    <div id="map-filters" class="filters" role="group" aria-label="Filters">
+      <div class="field"><label for="cat">Category</label><select id="cat"></select></div>
+      <div class="field"><label for="type">Call type</label><select id="type"></select></div>
+      <div class="field"><label for="city">Municipality</label><select id="city"></select></div>
+      <div class="field"><label for="agency">Responder</label><select id="agency"></select></div>
+      <div class="field"><span class="eyebrow" id="year-lbl">Year / report days</span><div class="seg" id="year" role="group" aria-labelledby="year-lbl"></div></div>
+      <div class="filter-footer">
+      <p class="sub" id="span"></p>
+      <label class="check" for="outside"><input type="checkbox" id="outside"> Include neighboring counties</label>
+      <div class="chips" id="chips" aria-label="Time filters"></div>
+      <button type="button" class="btn" id="reset" hidden>Reset filters</button>
+      <button type="button" class="btn push" id="copy" title="Copy a link to this exact view">Copy link</button>
+      </div>
+    </div>
+
 
     <div class="main">
       <div id="map" tabindex="-1" aria-label="Map of call locations"></div>
       <aside class="side card" aria-label="Summary for the current filters">
         <div class="tally">
-          <div class="tally-head"><span class="big" id="total">0</span><span>dispatches match</span></div>
+          <div class="tally-head"><span class="eyebrow">Matching dispatches</span><span class="big" id="total">0</span></div>
+          <div class="mapped-meter" aria-hidden="true"><div id="mapped-fill"></div></div>
           <dl class="stats">
-            <div><dt>Shown on the map</dt><dd id="s-mapped"></dd></div>
-            <div><dt>No location in the report</dt><dd id="s-unloc"></dd></div>
-            <div><dt>Reported location not mapped</dt><dd id="s-failed"></dd></div>
+            <div><dt id="mapped-share">Mapped</dt><dd id="s-mapped"></dd></div>
+            <div><dt>No location reported</dt><dd id="s-unloc"></dd></div>
+            <div><dt>Location not mapped</dt><dd id="s-failed"></dd></div>
             <div><dt>Approximate town placements</dt><dd id="s-approx"></dd></div>
             <div id="s-hidden-row"><dt>Outside the county, hidden</dt><dd id="s-hidden"></dd></div>
           </dl>
-          <div class="dl"><button type="button" class="link-btn" id="dl-dispatches">Download these dispatches (CSV)</button><button type="button" class="link-btn" id="dl-places">Download places (CSV)</button></div>
+          <div class="dl"><button type="button" class="link-btn" id="dl-dispatches"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Dispatches CSV</button><button type="button" class="link-btn" id="dl-places"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Places CSV</button></div>
         </div>
         <div class="list" id="list"></div>
         <div class="legend">
@@ -901,7 +1014,7 @@ header .sub { text-wrap: balance; }
   catSel.append(opt("ALL", "All categories"), ...cats.map(c => opt(c, LABEL[c] || c)));
   agSel.append(opt(-1, "All responders"), ...D.agencyTypes.map((a, i) => opt(i, LABEL[a] || a)));
   const CITIES = new Set(["UTICA", "ROME", "SHERRILL"]);
-  citySel.append(opt("", "All of Oneida County"));
+  citySel.append(opt("", "Countywide"));
   const inCounty = document.createElement("optgroup"); inCounty.label = "Cities, towns and their villages";
   Object.keys(placeCities).filter(k => k.startsWith("T:")).map(k => k.slice(2)).sort().forEach(t => {
     inCounty.append(opt("T:" + t, `${titleCase(t)} ${CITIES.has(t) ? "(city)" : "(town, all)"}`));
@@ -928,7 +1041,7 @@ header .sub { text-wrap: balance; }
   }
   fillTypes();
   function labelOptions(sel, countOf) {
-    for (const o of sel.options) o.textContent = `${o.dataset.indent ? " " : ""}${o.dataset.label} · ${fmt(countOf(o.value))}`;
+    for (const o of sel.options) o.textContent = o.index === 0 ? o.dataset.label : `${o.dataset.indent ? " " : ""}${o.dataset.label} · ${fmt(countOf(o.value))}`;
   }
   function renderChips() {
     const chips = [];
@@ -1440,7 +1553,7 @@ header .sub { text-wrap: balance; }
     const box = $("so"), label = selectionLabel();
     if (!label) {
       $("so-sub").textContent = "Pick a town, responder, year, day or hour to see which call types are unusually common or rare there, compared with the whole county.";
-      box.innerHTML = `<p class="so-note">For example, choose a village in the City / town / village menu, or click an hour in the heatmap.</p>`;
+      box.innerHTML = `<p class="so-note">For example, choose a village in the Municipality menu, or click an hour in the heatmap.</p>`;
       return;
     }
     const sel = new Float64Array(groups.length); let selTotal = 0;
@@ -1698,6 +1811,9 @@ header .sub { text-wrap: balance; }
 
     const all = located + unloc + failed + hidden;
     $("total").textContent = fmt(all);
+    const mappedShare = all ? 100 * located / all : 0;
+    $("mapped-fill").style.width = mappedShare + "%";
+    $("mapped-share").textContent = all ? mappedShare.toFixed(1) + "% mapped" : "Mapped";
     $("s-mapped").textContent = all ? `${fmt(located)} at ${fmt(current.length)} map ${current.length === 1 ? "point" : "points"}` : "0";
     $("s-unloc").textContent = fmt(unloc);
     $("s-failed").textContent = fmt(failed);
@@ -1716,6 +1832,7 @@ header .sub { text-wrap: balance; }
       current.slice(0, 25).forEach(([li, n], k) => {
         const [lat, lon, street, city] = D.locations[li];
         const row = document.createElement("div"); row.className = "row"; row.tabIndex = 0; row.setAttribute("role", "button");
+        row.style.setProperty("--share", (100 * n / max) + "%");
         row.dataset.li = li; row.dataset.members = pointGroup(li).members.length; row.setAttribute("aria-haspopup", "dialog");
         row.innerHTML = `<span class="rk">${k + 1}</span><span class="nm">${esc(pointLabel(li))}<small>${esc(pointPlaces(li))}</small></span><span class="ct">${fmt(n)}</span>`;
         const go = () => {
@@ -1950,7 +2067,7 @@ header .sub { text-wrap: balance; }
       `<div class="kpi"><b>${incidents ? (100 * multi / incidents).toFixed(0) : 0}%</b><span>of incidents got 2+ agencies</span></div>`;
     const sizes = inc.size, sz = sizes.reduce((a, b) => a + b, 0) || 1;
     const sc = ["var(--q2)", "var(--q4)", "var(--q6)", "var(--q7)"], names = ["1 agency", "2 agencies", "3 agencies", "4 or more"];
-    $("resp-size").innerHTML = sizes.map((v, k) => v / sz > 0.004 ? `<span style="flex:${v};background:${sc[k]};color:${k < 2 ? '#0b0b0b' : '#fff'}" title="${names[k]}: ${(100 * v / sz).toFixed(0)}% of incidents">${v / sz > 0.06 ? (100 * v / sz).toFixed(0) + "%" : ""}</span>` : "").join("");
+    $("resp-size").innerHTML = sizes.map((v, k) => v / sz > 0.004 ? `<span style="flex:${v};background:${sc[k]};color:${k < 2 ? '#11283d' : '#fff'}" title="${names[k]}: ${(100 * v / sz).toFixed(0)}% of incidents">${v / sz > 0.06 ? (100 * v / sz).toFixed(0) + "%" : ""}</span>` : "").join("");
     $("resp-size-legend").innerHTML = names.map((n, k) => `<span><i style="background:${sc[k]}"></i>${n}</span>`).join("") + `<span style="color:var(--muted)">share of incidents</span>`;
     const top = Array.from(unitN, (n, u) => [u, n]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 10);
     const mx = top.length ? top[0][1] : 1;
@@ -2563,8 +2680,8 @@ header .sub { text-wrap: balance; }
   const firstDay = D.dates[0], latestDay = D.dates.at(-1);
   const gaps = 1 + Math.round((Date.parse(latestDay) - Date.parse(firstDay)) / 86400000) - days;
   const readableDay = iso => new Date(iso).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
-  $("span").innerHTML = `Latest report <b>${readableDay(latestDay)}</b> · <b>${fmt(D.total)}</b> agency dispatches<br>` +
-    `${fmt(days)} days covered since ${readableDay(firstDay)} · <a href="#coverage-section">${fmt(gaps)} missing days</a>`;
+  $("span").innerHTML = `<span>Reports through <b>${readableDay(latestDay)}</b></span><span>${fmt(days)} days since ${readableDay(firstDay)}</span><a href="#coverage-section">${fmt(gaps)} missing days</a>`;
+  $("mobile-status").innerHTML = `<span>Through <b>${readableDay(latestDay)}</b></span><a href="#coverage-section">${fmt(gaps)} missing days</a>`;
   const toggle = $("filter-toggle");
   toggle.onclick = () => toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
   const more = $("more-sections");

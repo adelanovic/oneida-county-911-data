@@ -7,7 +7,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [daily, october-november, recovery, verify, redeploy]
+        options: [daily, october-november, recovery, verify, refresh, redeploy]
         default: daily
 permissions:
   contents: read
@@ -53,6 +53,7 @@ jobs:
             october-november) python -I -B scripts/backfill.py 2026-10-01 2026-11-04 --apply ;;
             recovery) python -I -B scripts/recovery.py ;;
             redeploy) echo 'redeploy=true' >> "$GITHUB_OUTPUT" ;;
+            refresh) echo 'publish=true' >> "$GITHUB_OUTPUT" ;;
             verify) echo 'verify=true' >> "$GITHUB_OUTPUT" ;;
             *) python -I -B scripts/daily.py ;;
           esac
@@ -74,7 +75,7 @@ jobs:
           python -I -B -m unittest discover -s tests
           BROWSER_PATH="$(which google-chrome)" node tests/ui.cjs
       - name: Encrypt new rows
-        if: steps.check.outputs.publish == 'true'
+        if: steps.check.outputs.publish == 'true' && inputs.mode != 'refresh'
         env:
           ARCHIVE_KEY: ${{ secrets.ARCHIVE_KEY }}
         run: python -I -B scripts/snapshot.py append
@@ -90,7 +91,8 @@ jobs:
           if [[ -f sources/recovery_2026.json ]]; then git add sources/recovery_2026.json; fi
           git add archive/*.enc README.md sources/report_manifest.csv docs
           git add -u -- output
-          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Refresh validated county dispatch reports"
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Refresh validated Oneida dispatch map"
           git -c 'credential.helper=!gh auth git-credential' push origin HEAD:main
       - uses: actions/upload-pages-artifact@v3
         if: steps.check.outputs.publish == 'true' || steps.check.outputs.redeploy == 'true'
