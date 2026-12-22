@@ -2,7 +2,7 @@ from pathlib import Path
 import importlib.util
 import tempfile
 import hashlib
-import shutil
+import json
 import unittest
 
 root = Path(__file__).resolve().parents[1]
@@ -25,7 +25,7 @@ class Publication(unittest.TestCase):
                 pub.transfer(source, target, "ledger", False)
 
     def test_unexpected_page_and_bad_hash(self):
-        for name in ("secret.env", "assets/records.bin-0000000000000000.gz"):
+        for name in ("secret.env", "assets/records-2024.bin-0000000000000000.gz"):
             with tempfile.TemporaryDirectory() as tmp:
                 folder = Path(tmp).resolve()
                 (folder / "assets").mkdir()
@@ -33,16 +33,26 @@ class Publication(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Unexpected or corrupted"):
                     pub.check_pages(folder)
 
-    def test_existing_pages(self):
-        pub.check_pages(root / "docs")
-
-    def test_prune_preserves_active_pair(self):
+    def test_only_current_assets_are_published(self):
         with tempfile.TemporaryDirectory() as tmp:
-            docs = Path(tmp).resolve() / "docs"
-            shutil.copytree(root / "docs", docs)
-            old = docs / "assets" / ("records.bin-" + hashlib.sha256(b"old").hexdigest()[:16] + ".gz")
-            old.write_bytes(b"old")
-            pub.prune_assets(docs)
+            docs = Path(tmp).resolve()
+            (docs / "assets").mkdir()
+
+            def asset(stem):
+                data = stem.encode()
+                name = f"assets/{stem}-{hashlib.sha256(data).hexdigest()[:16]}.gz"
+                (docs / name).write_bytes(data)
+                return name
+
+            config = dict(formatVersion=2, metadataUrl=asset("metadata.json"),
+                          recordsUrls=[asset("records-2024.bin"), asset("records-2025.bin")])
+            (docs / "index.html").write_text('<script id="data" type="application/json">'
+                                             + json.dumps(config) + '</script>')
             pub.check_pages(docs)
-            self.assertFalse(old.exists())
-            self.assertEqual(len(list((docs / "assets").glob("*.gz"))), 2)
+            extra = asset("records-2023.bin")
+            with self.assertRaises(ValueError):
+                pub.check_pages(docs)
+            (docs / extra).unlink()
+            (docs / config["recordsUrls"][0]).unlink()
+            with self.assertRaises(ValueError):
+                pub.check_pages(docs)

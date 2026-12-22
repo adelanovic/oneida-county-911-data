@@ -3,6 +3,9 @@
 Usage: python -I geo/make_map_page.py geo/vendor/leaflet-1.9.4.css
 """
 import base64
+from itertools import groupby
+import re
+import struct
 import gzip
 import hashlib
 import json
@@ -22,20 +25,38 @@ WIDTHS = {"t": 2, "a": 1, "c": 1, "d": 2, "h": 1, "l": 2, "u": 1, "m": 1,
           "i": 4, "k": 2, "s": 2, "z": 4, "q": 1, "p": 1, "f": 2, "v": 2, "r": 2}
 
 
-def encode_records(data):
-    """One aligned little-endian buffer, retaining every source record exactly."""
+def yearly_records(data):
+    """Encode consecutive years, preserving the original row order within every column."""
     if set(data["records"]) != set(WIDTHS):
         raise ValueError("Record schema changed; update the binary writer and loader together")
-    binary = bytearray()
-    layout = {}
+    columns = {}
     for key, width in WIDTHS.items():
-        binary.extend(b"\0" * (-len(binary) % 4))
-        column = base64.b64decode(data["records"][key], validate=True)
-        if len(column) != data["total"] * width:
+        columns[key] = base64.b64decode(data["records"][key], validate=True)
+        if len(columns[key]) != data["total"] * width:
             raise ValueError(f"Invalid record count for column {key}")
-        layout[key] = {"offset": len(binary), "width": width, "count": data["total"]}
-        binary.extend(column)
-    return bytes(binary), layout
+    years = [int(day[:4]) for day in data["dates"]]
+    row_years = (years[d] for d, in struct.iter_unpack("<H", columns["d"]))
+    start = 0
+    for year, rows in groupby(row_years):
+        count = sum(1 for _ in rows)
+        binary = bytearray()
+        layout = {}
+        for key, width in WIDTHS.items():
+            binary.extend(bytes(-len(binary) % 4))
+            column = columns[key][start * width:(start + count) * width]
+            field = {"offset": len(binary), "width": width}
+            # These global dictionaries are sorted by frequency. Keep their volatile
+            # IDs in metadata and use local first-seen IDs in the cached file.
+            if key in ("t", "a", "c", "u"):
+                fmt = "<" + ("H" if width == 2 else "B")
+                ids = {}
+                local = [ids.setdefault(value, len(ids)) for value, in struct.iter_unpack(fmt, column)]
+                field["ids"] = list(ids)
+                column = struct.pack(f"<{count}{fmt[-1]}", *local)
+            layout[key] = field
+            binary.extend(column)
+        yield year, bytes(binary), {"year": year, "count": count, "bytes": len(binary), "fields": layout}
+        start += count
 
 
 def year_range(years):
@@ -61,11 +82,15 @@ def main():
         print(f"assets/{name}: {len(compressed) / 1e6:.2f} MB")
         return "assets/" + name
 
-    binary, layout = encode_records(data)
-    metadata = dict(data, records=layout, recordBytes=len(binary), formatVersion=1)
-    bootstrap = {"formatVersion": 1,
-                 "metadataUrl": asset("metadata.json", json.dumps(metadata, separators=(",", ":")).encode("utf-8")),
-                 "recordsUrl": asset("records.bin", binary)}
+    parts, urls = [], []
+    for year, binary, layout in yearly_records(data):
+        parts.append(layout)
+        urls.append(asset(f"records-{year}.bin", binary))
+    if [part["year"] for part in parts] != data["years"]:
+        raise ValueError("Expected chronological rows for each archive year")
+    metadata = dict(data, records=parts, formatVersion=2)
+    bootstrap = {"formatVersion": 2, "recordsUrls": urls,
+                 "metadataUrl": asset("metadata.json", json.dumps(metadata, separators=(",", ":")).encode("utf-8"))}
 
     for path, payload in [(ROOT / "docs/index.html", bootstrap),
                           (ROOT / "output/map/oneida_911_map.html", data)]:
@@ -74,6 +99,13 @@ def main():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(page, encoding="utf-8")
         print(f"{path}: {path.stat().st_size / 1e6:.2f} MB")
+
+    # Repeated local builds may share a directory. Only retire generated assets.
+    keep = {bootstrap["metadataUrl"], *urls}
+    for path in assets.glob("*.gz"):
+        if (re.fullmatch(r"(?:metadata\.json|records(?:-[0-9]{4})?\.bin)-[a-f0-9]{16}\.gz", path.name)
+                and "assets/" + path.name not in keep and not path.is_symlink()):
+            path.unlink()
 
 
 if __name__ == "__main__":

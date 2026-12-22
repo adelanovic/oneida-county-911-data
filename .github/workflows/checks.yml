@@ -21,7 +21,7 @@ jobs:
         run: |
           node --check tests/ui.cjs
           node tests/data_loader.cjs
-          python -I -B scripts/publication.py pages
-          for suite in watchdog recovery daily publication location_assignment snapshot report_overlap; do
+          test -z "$(git ls-files -- docs)"
+          for suite in watchdog recovery daily publication yearly_assets storage location_assignment snapshot report_overlap; do
             python -I -B -m unittest discover -s tests -p "test_${suite}.py"
           done

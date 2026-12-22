@@ -191,20 +191,31 @@ class DatasetRegressionTests(unittest.TestCase):
         self.assertEqual(embedded(offline), self.data)
         config = embedded(page)
         metadata = json.loads(gzip.decompress((ROOT / "docs" / config["metadataUrl"]).read_bytes()))
-        binary = gzip.decompress((ROOT / "docs" / config["recordsUrl"]).read_bytes())
-        self.assertEqual(len(binary), metadata["recordBytes"])
-        self.assertEqual(set(metadata["records"]), set(self.data["records"]))
-        self.assertEqual(metadata["formatVersion"], 1)
+        self.assertEqual(config["formatVersion"], 2)
+        self.assertEqual(metadata["formatVersion"], 2)
         self.assertLess(len(page.encode("utf-8")), 600_000)
-        for name in ("metadataUrl", "recordsUrl"):
-            compressed = (ROOT / "docs" / config[name]).read_bytes()
-            self.assertIn(hashlib.sha256(compressed).hexdigest()[:16], config[name])
-        for key, field in metadata["records"].items():
-            start, size = field["offset"], field["width"] * field["count"]
-            self.assertEqual(field["count"], self.data["total"])
-            self.assertEqual(start % 4, 0)
-            self.assertEqual(binary[start:start + size], base64.b64decode(self.data["records"][key]), key)
-        self.assertEqual({k: v for k, v in metadata.items() if k not in ("records", "recordBytes", "formatVersion")},
+        for url in [config["metadataUrl"], *config["recordsUrls"]]:
+            compressed = (ROOT / "docs" / url).read_bytes()
+            self.assertIn(hashlib.sha256(compressed).hexdigest()[:16], url)
+        start = 0
+        for year, url, part in zip(self.data["years"], config["recordsUrls"], metadata["records"], strict=True):
+            self.assertEqual(part["year"], year)
+            self.assertIn(f"records-{year}.bin", url)
+            binary = gzip.decompress((ROOT / "docs" / url).read_bytes())
+            self.assertEqual(len(binary), part["bytes"])
+            end = start + part["count"]
+            self.assertEqual({int(self.data["dates"][d][:4]) for d in self.records["d"][start:end]}, {year})
+            self.assertEqual(set(part["fields"]), set(self.records))
+            for key, field in part["fields"].items():
+                self.assertEqual(field["offset"] % 4, 0)
+                values = np.frombuffer(binary, dtype="<u" + str(field["width"]),
+                                       offset=field["offset"], count=part["count"])
+                if key in ("t", "a", "c", "u"):
+                    values = np.asarray(field["ids"])[values]
+                np.testing.assert_array_equal(values, self.records[key][start:end], err_msg=key)
+            start = end
+        self.assertEqual(start, self.data["total"])
+        self.assertEqual({k: v for k, v in metadata.items() if k not in ("records", "formatVersion")},
                          {k: v for k, v in self.data.items() if k != "records"})
         self.assertNotIn("__LEAFLET", page)
         self.assertNotIn('src="https://cdnjs.cloudflare.com', page)

@@ -6,12 +6,12 @@ window.loadOneidaData = async function () {
   const types = { 1: Uint8Array, 2: Uint16Array, 4: Uint32Array };
   let data;
   if (config.metadataUrl) {
-    if (config.formatVersion !== 1) throw new Error("Unsupported map data version.");
+    if (config.formatVersion !== 2 || !Array.isArray(config.recordsUrls)) throw new Error("Unsupported map data version.");
     async function fetchAsset(url) {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 180000);
       try {
-        const response = await fetch(url, { signal: controller.signal });
+        const response = await fetch(url, { cache: "force-cache", signal: controller.signal });
         if (!response.ok) throw new Error(`Map data request failed (${response.status}).`);
         const buffer = await response.arrayBuffer();
         const bytes = new Uint8Array(buffer);
@@ -21,17 +21,37 @@ window.loadOneidaData = async function () {
         return await new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
       } finally { clearTimeout(timeout); }
     }
-    const [metadata, binary] = await Promise.all([fetchAsset(config.metadataUrl), fetchAsset(config.recordsUrl)]);
+    const [metadata, ...buffers] = await Promise.all([config.metadataUrl, ...config.recordsUrls].map(fetchAsset));
     data = JSON.parse(new TextDecoder().decode(metadata));
-    if (data.formatVersion !== 1 || binary.byteLength !== data.recordBytes) throw new Error("Incomplete map data. Please reload.");
+    if (data.formatVersion !== 2 || !buffers.length || data.records.length !== buffers.length ||
+        data.years.length !== buffers.length || data.total !== data.records.reduce((n,p) => n + p.count, 0)) {
+      throw new Error("Incomplete map data. Please reload.");
+    }
     const records = {};
-    for (const [key, width] of Object.entries(widths)) {
-      const field = data.records[key];
-      if (!field || field.width !== width || field.count !== data.total || !Number.isSafeInteger(field.offset)
-          || field.offset < 0 || field.offset % 4 || field.offset + width * field.count > binary.byteLength) {
-        throw new Error("Invalid map data. Please reload.");
+    for (const [key, width] of Object.entries(widths)) records[key] = new types[width](data.total);
+    let start = 0;
+    for (const [i, binary] of buffers.entries()) {
+      const part = data.records[i];
+      if (part.year !== data.years[i] || binary.byteLength !== part.bytes ||
+          !Number.isSafeInteger(part.count) || part.count <= 0) throw new Error("Incomplete map data. Please reload.");
+      for (const [key, width] of Object.entries(widths)) {
+        const field = part.fields[key];
+        if (!field || field.width !== width || !Number.isSafeInteger(field.offset) ||
+            field.offset < 0 || field.offset % 4 || field.offset + width * part.count > binary.byteLength) {
+          throw new Error("Invalid map data. Please reload.");
+        }
+        const slice = new types[width](binary, field.offset, part.count);
+        if (["t","a","c","u"].includes(key)) {
+          const ids = field.ids;
+          if (!Array.isArray(ids) || ids.some(id => !Number.isInteger(id) || id < 0 || id >= 256 ** width))
+            throw new Error("Invalid map data dictionary.");
+          for (let j = 0; j < slice.length; j++) {
+            if (slice[j] >= ids.length) throw new Error("Invalid map data index.");
+            records[key][start+j] = ids[slice[j]];
+          }
+        } else records[key].set(slice, start);
       }
-      records[key] = new types[width](binary, field.offset, field.count);
+      start += part.count;
     }
     data.records = records;
   } else {

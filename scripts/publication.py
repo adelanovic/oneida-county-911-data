@@ -71,6 +71,7 @@ def transfer(root, folder, mode, pack):
 
 
 def check_pages(docs):
+    assets = set()
     allowed = {"index.html", ".nojekyll"}
     for path in docs.rglob("*"):
         name = path.relative_to(docs).as_posix()
@@ -79,33 +80,30 @@ def check_pages(docs):
         regular(docs, name)
         if name in allowed:
             continue
-        match = re.fullmatch(r"assets/(?:metadata\.json|records\.bin)-([a-f0-9]{16})\.gz", name)
+        match = re.fullmatch(r"assets/(?:metadata\.json|records-[0-9]{4}\.bin)-([a-f0-9]{16})\.gz", name)
         if not match or hashlib.sha256(path.read_bytes()).hexdigest()[:16] != match[1]:
             raise ValueError("Unexpected or corrupted Pages asset: " + name)
+        assets.add(name)
     page = regular(docs, "index.html").read_text(encoding="utf8")
     marker = '<script id="data" type="application/json">'
     payload = json.loads(page.split(marker)[1].split("</script>")[0])
-    for key, stem in (("metadataUrl", "metadata.json"), ("recordsUrl", "records.bin")):
-        if not re.fullmatch("assets/" + re.escape(stem) + r"-[a-f0-9]{16}\.gz", payload[key]):
+    urls = payload.get("recordsUrls")
+    meta = payload.get("metadataUrl", "")
+    if (payload.get("formatVersion") != 2 or not isinstance(urls, list) or not urls
+            or not re.fullmatch(r"assets/metadata\.json-[a-f0-9]{16}\.gz", meta)):
+        raise ValueError("Invalid Pages configuration")
+    years = []
+    for url in urls:
+        match = re.fullmatch(r"assets/records-([0-9]{4})\.bin-[a-f0-9]{16}\.gz", url)
+        if not match:
             raise ValueError("Invalid Pages asset path")
-        regular(docs, payload[key])
-
-
-def prune_assets(docs):
-    """Keep the last published pair for cached pages before building its successor."""
-    check_pages(docs)
-    page = (docs / "index.html").read_text(encoding="utf8")
-    config = json.loads(page.split('<script id="data" type="application/json">')[1].split("</script>")[0])
-    keep = {config["metadataUrl"], config["recordsUrl"]}
-    for path in (docs / "assets").glob("*.gz"):
-        if path.relative_to(docs).as_posix() not in keep:
-            path.unlink()
+        years.append(match[1])
+    if years != sorted(set(years)) or assets != {meta, *urls}:
+        raise ValueError("Missing, unordered or extra Pages assets")
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "prune":
-        prune_assets(ROOT / "docs")
-    elif sys.argv[1] == "pages":
+    if sys.argv[1] == "pages":
         check_pages(ROOT / "docs")
     else:
         action, mode, folder = sys.argv[1:]
