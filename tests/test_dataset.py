@@ -26,7 +26,7 @@ class DatasetRegressionTests(unittest.TestCase):
         prefix = re.compile(r"(?:^|/\s*)#?\d+[A-Z]?(?:-\d+[A-Z]?)?(?:\s|$)", re.I)
         for values in (self.df.street.unique(), self.df.location_raw.unique(),
                        self.data["streets"], [point[2] for point in self.data["locations"]]):
-            self.assertEqual(sum(bool(prefix.search(value)) for value in values), 0)
+            self.assertEqual(sum(bool(prefix.search(value)) and not re.fullmatch(r"\d{1,2} ST", value) for value in values), 0)
 
     def test_population_reporting_areas_match_census_2024(self):
         est = pd.read_csv(ROOT / "geo/census/sub-est.csv", dtype=str, encoding="latin-1")

@@ -17,7 +17,7 @@ class LocationAssignmentTests(unittest.TestCase):
             ("123-125 ROUTE 365", "ROUTE 365"), ("123 2ND ST V", "2ND ST V"),
             ("MAIN ST / 123 TEST RD", "MAIN ST / TEST RD"),
             ("TEST HOSPITAL 123 TEST RD", "TEST HOSPITAL TEST RD"),
-            ("1ST AVE", "1ST AVE"), ("ROUTE 8", "ROUTE 8"),
+            ("6 ST", "6 ST"), ("1ST AVE", "1ST AVE"), ("ROUTE 8", "ROUTE 8"),
             ("ROUTE 12B ACCESS RD", "ROUTE 12B ACCESS RD"),
             ("STATE ROUTE 12B", "STATE ROUTE 12B"), ("123 456", ""),
         ]:
@@ -46,7 +46,7 @@ class LocationAssignmentTests(unittest.TestCase):
             self.assertAlmostEqual(lon, -75.92598121626212)
 
     def test_coordinate_parser_requires_complete_valid_pair(self):
-        for text in ["114 CHURCH ST", "6 ST", "43.1, -195.2", "93.1, -75.2",
+        for text in ["123 SAMPLE ST", "6 ST", "43.1, -195.2", "93.1, -75.2",
                      "43.1, -75.2 MAIN ST", "MAIN ST 43.1, -75.2", "43.1"]:
             self.assertTrue(all(math.isnan(n) for n in build.parse_coordinates(text)), text)
 

@@ -276,6 +276,9 @@ def public_location(value):
         lambda m: m[0] if m[1].upper() in ROUTE_WORDS else m[1] + " ", value.strip())
     # Some extraction results consist of multiple number tokens.
     while True:
+        # County shorthand for numbered streets, e.g. 6 ST (Sixth Street).
+        if re.fullmatch(r"\d{1,2} ST", value, re.I):
+            return value
         clean = ADDRESS_PREFIX.sub(r"\1", value).strip()
         if clean == value:
             return clean

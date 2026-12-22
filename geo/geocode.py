@@ -99,7 +99,7 @@ def norm_tiger(name):
 
 def strip_house_number(street):
     s = street.upper().strip()
-    # A few rows carry a house number ("114 CHURCH ST"); keep "6 ST" (6th Street) intact.
+    # A few rows carry a house number; keep "6 ST" (6th Street) intact.
     m = re.match(r"^\d+[A-Z]?\s+(.+)$", s)
     if m and m.group(1) not in SUFFIXES and not re.match(r"^(ST|ND|RD|TH)\b", m.group(1)):
         s = m.group(1)

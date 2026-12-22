@@ -85,10 +85,10 @@ class GeocodingRegressionTests(unittest.TestCase):
         self.assertTrue(hit["geom"].equals(original["geom"]))
         self.assertIsNone(self.gc.street("MAIN ST, WHITESBORO", "UTICA"))
 
-    def test_incomplete_whitesboro_labels_stay_approximate(self):
-        for name in ["2 1", "12 1"]:
-            stored = self.locations[(self.locations.street == name) & (self.locations.city == "WHITESBORO VILLAGE")].iloc[0]
-            self.assertEqual(stored.precision, "municipality")
+    def test_number_only_whitesboro_labels_are_withheld(self):
+        local = self.locations[self.locations.city == "WHITESBORO VILLAGE"]
+        self.assertFalse(local.street.str.fullmatch(r"[\d ]+").any())
+        self.assertEqual(local[local.street.eq("")].iloc[0].precision, "none")
 
     def test_marcy_reference_resolves_named_streets_in_marcy(self):
         for name in ["OLD RIVER RD", "RESIDENTIAL DR", "SEYMOUR RD", "HILLTOP DR", "WILDCAT DR",
@@ -120,7 +120,7 @@ class GeocodingRegressionTests(unittest.TestCase):
         self.assertEqual(len(points), 4)
 
     def test_alphanumeric_house_number_does_not_break_numbered_streets(self):
-        self.assertEqual(norm_cad("1131A SEYMOUR AVE"), "SEYMOUR AVE")
+        self.assertEqual(norm_cad("99999A SEYMOUR AVE"), "SEYMOUR AVE")
         self.assertEqual(norm_cad("6 ST"), "6 ST")
         self.assertEqual(norm_cad("6TH ST"), "6TH ST")
 
@@ -211,13 +211,13 @@ class GeocodingRegressionTests(unittest.TestCase):
             self.assertEqual(r.precision, "municipality", name)
 
     def test_county_house_numbers_and_ramp_names_do_not_erase_qualifiers(self):
-        self.assertEqual(county_name_key("112B NORTH DOXTATOR AVE"), county_name_key("N DOXTATOR AVE"))
+        self.assertEqual(county_name_key("99999B NORTH DOXTATOR AVE"), county_name_key("N DOXTATOR AVE"))
         self.assertEqual(county_name_key("BATEAUX PLACE"), county_name_key("BATEAUX PL"))
         self.assertEqual(county_name_key("STATE ROUTE 49 EAST RAMP"), county_name_key("ROUTE 49 E RAMP"))
         self.assertNotEqual(county_name_key("ROUTE 49 EAST RAMP"), county_name_key("ROUTE 49 WEST RAMP"))
         self.assertNotEqual(county_name_key("ROUTE 49 EAST RAMP"), county_name_key("ROUTE 49"))
         self.assertEqual(county_name_key("ROUTE 26 / ROUTE 365 RAMP"), county_name_key("ROUTE 26 ROUTE 365 RAMP"))
-        a = self.gc.county_street("105 N DOXTATOR AVE", "ROME INSIDE")
+        a = self.gc.county_street("99999 N DOXTATOR AVE", "ROME INSIDE")
         b = self.gc.county_street("N DOXTATOR AVE", "ROME INSIDE")
         self.assertTrue(a["geom"].equals(b["geom"]))
         self.assertIsNotNone(self.gc.county_street("ROUTE 26 ROUTE 365 RAMP", "ROME OUTSIDE"))
