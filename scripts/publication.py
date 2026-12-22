@@ -91,8 +91,21 @@ def check_pages(docs):
         regular(docs, payload[key])
 
 
+def prune_assets(docs):
+    """Keep the last published pair for cached pages before building its successor."""
+    check_pages(docs)
+    page = (docs / "index.html").read_text(encoding="utf8")
+    config = json.loads(page.split('<script id="data" type="application/json">')[1].split("</script>")[0])
+    keep = {config["metadataUrl"], config["recordsUrl"]}
+    for path in (docs / "assets").glob("*.gz"):
+        if path.relative_to(docs).as_posix() not in keep:
+            path.unlink()
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "pages":
+    if sys.argv[1] == "prune":
+        prune_assets(ROOT / "docs")
+    elif sys.argv[1] == "pages":
         check_pages(ROOT / "docs")
     else:
         action, mode, folder = sys.argv[1:]

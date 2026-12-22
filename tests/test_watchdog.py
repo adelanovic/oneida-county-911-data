@@ -2,6 +2,7 @@ import importlib.util
 from datetime import datetime, timezone
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 root = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("watchdog", root / ".github/watchdog.py")
@@ -33,3 +34,13 @@ class WatchdogTests(unittest.TestCase):
         self.assertEqual(decide(dict(run, status="queued")), "busy")
         self.assertEqual(decide(run), "covered")
         self.assertEqual(decide(run, dict(run, id=2, conclusion="failure")), "review")
+
+    @patch.object(guard.subprocess, "run")
+    def test_late_watchdog_checks_each_slot(self, dispatch):
+        for stamp in ["2026-12-21T22:15:00+00:00", "2026-12-22T02:44:00+00:00"]:
+            guard.check_slots(datetime.fromisoformat(stamp), [dict(
+                id=1, status="completed", display_title="Oneida recovery", conclusion="success",
+                created_at="2026-12-21T20:00:00Z", html_url="run")], "sample/repo")
+            dispatch.assert_called_once()
+            self.assertEqual(dispatch.call_args.args[0][-1], "mode=daily")
+            dispatch.reset_mock()

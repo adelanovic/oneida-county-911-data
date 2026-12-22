@@ -1,6 +1,8 @@
 from pathlib import Path
 import importlib.util
 import tempfile
+import hashlib
+import shutil
 import unittest
 
 root = Path(__file__).resolve().parents[1]
@@ -33,3 +35,14 @@ class Publication(unittest.TestCase):
 
     def test_existing_pages(self):
         pub.check_pages(root / "docs")
+
+    def test_prune_preserves_active_pair(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            docs = Path(tmp).resolve() / "docs"
+            shutil.copytree(root / "docs", docs)
+            old = docs / "assets" / ("records.bin-" + hashlib.sha256(b"old").hexdigest()[:16] + ".gz")
+            old.write_bytes(b"old")
+            pub.prune_assets(docs)
+            pub.check_pages(docs)
+            self.assertFalse(old.exists())
+            self.assertEqual(len(list((docs / "assets").glob("*.gz"))), 2)

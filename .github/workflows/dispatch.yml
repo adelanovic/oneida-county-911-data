@@ -25,7 +25,7 @@ jobs:
     outputs:
       package: ${{ steps.pack.outputs.mode }}
       map_hash: ${{ steps.pack.outputs.map_hash }}
-      publish: ${{ steps.check.outputs.publish || steps.check.outputs.redeploy }}
+      publish: ${{ steps.check.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,8 +55,7 @@ jobs:
           case "$MODE" in
             october-november) python -I -B scripts/backfill.py 2026-10-01 2026-11-04 --apply ;;
             recovery) python -I -B scripts/recovery.py ;;
-            redeploy) echo 'redeploy=true' >> "$GITHUB_OUTPUT" ;;
-            refresh) echo 'publish=true' >> "$GITHUB_OUTPUT" ;;
+            redeploy|refresh) echo 'publish=true' >> "$GITHUB_OUTPUT" ;;
             verify) echo 'verify=true' >> "$GITHUB_OUTPUT" ;;
             *) python -I -B scripts/daily.py ;;
           esac
@@ -76,9 +75,10 @@ jobs:
           python -I -B geo/make_map_page.py geo/vendor/leaflet-1.9.4.css
           python -I -B scripts/dispatch_summary.py
           python -I -B -m unittest discover -s tests
+          node tests/data_loader.cjs
           BROWSER_PATH="$(which google-chrome)" node tests/ui.cjs
       - name: Encrypt new rows
-        if: steps.check.outputs.publish == 'true' && inputs.mode != 'refresh'
+        if: steps.check.outputs.publish == 'true' && inputs.mode != 'refresh' && inputs.mode != 'redeploy'
         env:
           ARCHIVE_KEY: ${{ secrets.ARCHIVE_KEY }}
         run: python -I -B scripts/snapshot.py append
@@ -90,7 +90,7 @@ jobs:
           MODE: ${{ inputs.mode }}
         run: |
           if [[ "$MODE" == verify ]]; then mode=verify
-          elif [[ "$PUBLISH" == true && "$MODE" == refresh ]]; then mode=refresh
+          elif [[ "$PUBLISH" == true && ( "$MODE" == refresh || "$MODE" == redeploy ) ]]; then mode=refresh
           elif [[ "$PUBLISH" == true ]]; then mode=append
           elif [[ "$LEDGER" == true ]]; then mode=ledger
           else exit 0
@@ -140,6 +140,8 @@ jobs:
             # A full refresh must retire older public copies after privacy corrections.
             if [[ "$PACKAGE" == refresh ]]; then
               git rm -q -- 'docs/assets/*.gz'
+            else
+              python -I -B scripts/publication.py prune
             fi
             python -I -B geo/make_map_page.py geo/vendor/leaflet-1.9.4.css
             test "$(sha256sum docs/index.html output/map/oneida_911_map.html | sha256sum | cut -d' ' -f1)" = "$MAP_HASH"
@@ -156,10 +158,21 @@ jobs:
             git rm archive/county-update.bin
           fi
           git add archive/*.enc README.md sources/report_manifest.csv sources/recovery.json docs
-          git add -u -- output/README.md output/map/oneida_911_map.html
+          git add -u -- output/README.md
           if git diff --cached --quiet; then exit 0; fi
           git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Refresh validated Oneida dispatch map"
           git -c 'credential.helper=!gh auth git-credential' push origin HEAD:main
+      - name: Update the standalone offline download
+        if: needs.build.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file=output/map/oneida_911_map.html
+          if gh release view offline >/dev/null 2>&1; then
+            gh release upload offline "$file" --clobber
+          else
+            gh release create offline "$file" --target "$(git rev-parse HEAD)" --title "Oneida 911 offline map" --notes "Download the HTML file and open it locally. The attachment is replaced after each validated map rebuild."
+          fi
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: needs.build.outputs.publish == 'true'
         with:

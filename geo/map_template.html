@@ -425,7 +425,7 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 
 
 /* ---- policing mix, response flows */
-:root { --c1: #0963bf; --c2: #eb6834; --c3: #1baf7a; }
+:root { --c1: #0963bf; --c2: #eb6834; --c3: #10815b; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c1: #3987e5; --c2: #d95926; --c3: #199e70; } }
 :root[data-theme="dark"] { --c1: #3987e5; --c2: #d95926; --c3: #199e70; }
 .mixbar { grid-column: 1 / -1; display: flex; height: 10px; border-radius: 3px; overflow: hidden; gap: 1px; background: var(--dot-soft); }
@@ -852,7 +852,7 @@ header { justify-content:space-between; }
       <div class="replay-layout"><div id="replay-map" aria-label="Replay of dispatches at estimated map locations"></div><div><h3 class="eyebrow">Recent dispatches</h3><ol class="replay-feed" id="replay-feed" aria-label="Most recent dispatches at or before replay time"></ol></div></div>
     </div>
     <div class="chart card wide" id="surge-section">
-      <div class="chart-head"><h2>Surge review</h2><p>Review recorded dispatch workload in 15-minute intervals, not unit availability, response performance or confirmed weather impacts. References are covered dates on the same weekday, in the same calendar year and within six weeks before or after the review date. The selected date and all annotated weather dates are excluded. At least four reference dates are required for a mean; fewer than eight are flagged as a small reference sample. Matching reference dates with zero selected dispatches remain in the denominator. Missing reports are never treated as zero. References may contain other unusual events and are not a causal estimate or statistical significance test. Place, responder and call-type filters apply equally to both sides. The review uses its own date and full-day timeline, replacing page year, exact date, month, weekday and hour filters. Reported town assignments are used without estimated street coordinates. Matching unmapped dispatches and destinations hidden from the map remain included. Call-type change is observed count minus reference mean, not dispatches proven caused by an event. Counts are agency dispatches; multiple agencies may attend one emergency. No durations or simultaneous busy-unit counts can be inferred. Explore and Replay replace the page's time filters with the review date; Replay starts paused at the selected interval.</p></div>
+      <div class="chart-head"><h2>Surge review</h2><p>Review recorded dispatch workload in 15-minute intervals, not unit availability, response performance or confirmed weather impacts. References are covered dates with the same report format on the same weekday, in the same calendar year and within six weeks before or after the review date. The selected date and all annotated weather dates are excluded. At least four reference dates are required for a mean; fewer than eight are flagged as a small reference sample. Matching reference dates with zero selected dispatches remain in the denominator. Missing reports are never treated as zero. References may contain other unusual events and are not a causal estimate or statistical significance test. Place, responder and call-type filters apply equally to both sides. The review uses its own date and full-day timeline, replacing page year, exact date, month, weekday and hour filters. Reported town assignments are used without estimated street coordinates. Matching unmapped dispatches and destinations hidden from the map remain included. Call-type change is observed count minus reference mean, not dispatches proven caused by an event. Counts are agency dispatches; multiple agencies may attend one emergency. No durations or simultaneous busy-unit counts can be inferred. Explore and Replay replace the page's time filters with the review date; Replay starts paused at the selected interval.</p></div>
       <div class="surge-controls"><div class="surge-day"><label for="surge-date">Review date</label><select id="surge-date" aria-label="Surge review date"></select></div><label>Detail window<select id="surge-scope"><option value="interval">Selected 15 minutes</option><option value="cumulative">Day through selected interval</option><option value="day">Whole day</option></select></label></div>
       <div class="surge-context" id="surge-context"></div>
       <div class="insight" id="surge-report-warning" hidden>From July 15, 2025: traffic stops and premise checks omitted; minute-level timestamps.</div>
@@ -1063,7 +1063,7 @@ header { justify-content:space-between; }
   window.oneidaData = D;
   const weatherByDate = new Map((D.weatherEvents || []).flatMap(event => event.dates.map(date => [date, event])));
   const LABEL = {
-    MEDICAL: "Medical", TRAFFIC: "Traffic", WELFARE_ASSIST: "Welfare & assist", DOMESTIC_DISPUTE: "Domestic & dispute",
+    UNCATEGORIZED: "Uncategorized", MEDICAL: "Medical", TRAFFIC: "Traffic", WELFARE_ASSIST: "Welfare & assist", DOMESTIC_DISPUTE: "Domestic & dispute",
     ADMIN_PROACTIVE: "Admin & proactive", PROPERTY_CRIME: "Property crime", PUBLIC_ORDER: "Public order", ALARM: "Alarm",
     FIRE_HAZARD: "Fire & hazard", MENTAL_HEALTH: "Mental health", CALL_ISSUE: "Abandoned / unknown", ANIMAL: "Animal",
     VIOLENT_CRIME: "Violent crime",
@@ -1103,6 +1103,7 @@ header { justify-content:space-between; }
 
   const typeCat = D.types.map(t => t[1]);
   const cats = [...new Set(typeCat)];
+  const categoryLabel = key => Object.hasOwn(LABEL,key) ? LABEL[key] : titleCase(key.replaceAll("_"," "));
 
   // Reported city codes roll up to town (or city) -> village; Rome Inside/Outside are districts of Rome.
   const info = c => D.cityInfo[c] || ["", "", ""];
@@ -1147,7 +1148,7 @@ header { justify-content:space-between; }
     const o = document.createElement("option"); o.value = v; o.dataset.label = label; o.dataset.indent = indent ? 1 : "";
     o.textContent = label; return o;
   };
-  catSel.append(opt("ALL", "All categories"), ...cats.map(c => opt(c, LABEL[c] || c)));
+  catSel.append(opt("ALL", "All categories"), ...cats.map(c => opt(c, categoryLabel(c))));
   agSel.append(opt(-1, "All responders"), ...D.agencyTypes.map((a, i) => opt(i, LABEL[a] || a)));
   const CITIES = new Set(["UTICA", "ROME", "SHERRILL"]);
   citySel.append(opt("", "Countywide"));
@@ -1171,7 +1172,7 @@ header { justify-content:space-between; }
     b.setAttribute("aria-pressed", v === -1); yearSeg.append(b);
   });
   function fillTypes() {
-    typeSel.replaceChildren(opt(-1, st.cat === "ALL" ? "All call types" : `All ${LABEL[st.cat].toLowerCase()} dispatches`));
+    typeSel.replaceChildren(opt(-1, st.cat === "ALL" ? "All call types" : `All ${categoryLabel(st.cat).toLowerCase()} dispatches`));
     if (st.group >= 0) typeSel.append(opt("group:" + st.group, groupLabel[st.group]));
     D.types.forEach((t, i) => { if (st.cat === "ALL" || t[1] === st.cat) typeSel.append(opt(i, t[0])); });
   }
@@ -1200,7 +1201,7 @@ header { justify-content:space-between; }
     citySel.classList.toggle("active", st.place !== "");
     renderChips();
     const filters = [selectionLabel()];
-    if (st.cat !== "ALL") filters.push(LABEL[st.cat] || st.cat);
+    if (st.cat !== "ALL") filters.push(categoryLabel(st.cat));
     if (st.type >= 0 || st.group >= 0) filters.push(typeSel.selectedOptions[0]?.dataset.label);
     if (st.outside) filters.push("Neighboring counties shown");
     const summary = filters.filter(Boolean).join(" · ");
@@ -1572,6 +1573,7 @@ header { justify-content:space-between; }
     if (kind === "cell") { const same = st.dow === +a && st.hour === +b; st.dow = same ? -1 : +a; st.hour = same ? -1 : +b; }
     if (kind === "hour") { const same = st.hour === +a && st.dow < 0; st.hour = same ? -1 : +a; st.dow = -1; }
     if (kind === "dow") { const same = st.dow === +a && st.hour < 0; st.dow = same ? -1 : +a; st.hour = -1; }
+    if ((kind === "dow" || kind === "cell") && st.date >= 0 && !dowOK(st.date)) st.date = -1;
     if (kind === "date") { st.date = st.date === +a ? -1 : +a; if (st.date >= 0 && st.year >= 0) st.year = dateYear[st.date]; if (st.date >= 0 && st.month >= 0) st.month = dateMonth[st.date]; }
     update();
   }
@@ -1713,12 +1715,15 @@ header { justify-content:space-between; }
     }
     const sel = new Float64Array(groups.length); let selTotal = 0;
     typeN.forEach((n, t) => { sel[typeGroup[t]] += n; selTotal += n; });
-    const scope = st.cat === "ALL" ? "" : ` Showing ${LABEL[st.cat].toLowerCase()} groups only. Category and call type do not change the totals.`;
+    const scope = st.cat === "ALL" ? "" : ` Showing ${categoryLabel(st.cat).toLowerCase()} groups only. Category and call type do not change the totals.`;
     $("so-sub").textContent = `Each group's share of all ${fmt(selTotal)} dispatches in ${label} versus all ${fmt(N)} in the archive.${scope}`;
     if (selTotal < 30) { box.innerHTML = `<p class="so-note">Only ${fmt(selTotal)} dispatches in this comparison. At least 30 are required.</p>`; return; }
+    const newer = D.dates.some((_,d) => dateHasNewReport(d) && yearOK(d) && dateOK(d) && dowOK(d));
+    if (newer) $("so-sub").textContent += " Traffic stops and premise checks are hidden because newer reports omit them. This reporting change also affects other shares.";
     const allTotal = N, rows = [];
     groups.forEach((g, i) => {
       if (st.cat !== "ALL" && groupCat[i] !== st.cat) return;
+      if (newer && groupTypes[i].some(t => ["TRAFFIC STOP","PREMISE CK"].includes(D.types[t][0]))) return;
       const here = sel[i] / selTotal, cty = groupAll[i] / allTotal, expected = cty * selTotal;
       if (!cty) return;
       rows.push({ i, n: sel[i], here, cty, lift: here / cty, expected });
@@ -1750,13 +1755,13 @@ header { justify-content:space-between; }
       for (let h = 0; h < 24; h++) arr[h] += typeHour[t * 24 + h];
     });
     const ranked = keys.map(k => [k, hourOf.get(k).reduce((a, b) => a + b, 0)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 6);
-    $("mix-title").textContent = byCat ? "Call mix by hour" : `${LABEL[st.cat]} dispatches by hour`;
-    $("mix-sub").textContent = (byCat ? "Average dispatches per report day for the largest categories." : `The most common ${LABEL[st.cat].toLowerCase()} call types.`) +
+    $("mix-title").textContent = byCat ? "Call mix by hour" : `${categoryLabel(st.cat)} dispatches by hour`;
+    $("mix-sub").textContent = (byCat ? "Average dispatches per report day for the largest categories." : `The most common ${categoryLabel(st.cat).toLowerCase()} call types.`) +
       " Each chart has its own scale so the shape of the day compares; the darkest bar is the peak hour. Click one to filter.";
     if (!ranked.length || !daysSel) { $("mix").innerHTML = `<p class="so-note">No dispatches match these filters.</p>`; return; }
     $("mix").innerHTML = ranked.map(([k, total]) => {
       const arr = hourOf.get(k), mx = Math.max(...arr), pk = arr.indexOf(mx);
-      const name = byCat ? LABEL[k] : groupLabel[k];
+      const name = byCat ? categoryLabel(k) : groupLabel[k];
       const on = byCat ? st.cat === k : st.group === k || (st.type >= 0 && typeGroup[st.type] === k);
       const bars = Array.from(arr, (v, h) => `<i class="${h === st.hour ? "hs" : h === pk ? "pk" : ""}" style="height:${mx ? (100 * v / mx).toFixed(1) : 0}%"></i>`).join("");
       return `<button type="button" class="mix-card${on ? " on" : ""}" data-mix="${byCat ? "c:" + k : "g:" + k}">
@@ -1895,7 +1900,7 @@ header { justify-content:space-between; }
     const sum = rows => rows.reduce((s,x) => s + (x.n ?? 0),0);
     const total = sum(week), before = sum(prev), peak = Math.max(...week.map(x => x.n));
     const short = iso => MON[+iso.slice(5,7)-1] + " " + +iso.slice(8) + (iso.slice(0,4) !== week[6].iso.slice(0,4) ? ", " + iso.slice(0,4) : "");
-    const scope = [citySel.selectedOptions[0].dataset.label, st.type >= 0 || st.group >= 0 ? typeSel.selectedOptions[0]?.dataset.label : LABEL[st.cat] || (st.cat === "ALL" ? "" : st.cat),
+    const scope = [citySel.selectedOptions[0].dataset.label, st.type >= 0 || st.group >= 0 ? typeSel.selectedOptions[0]?.dataset.label : (st.cat === "ALL" ? "" : categoryLabel(st.cat)),
       st.unit >= 0 ? D.agencies[st.unit] : LABEL[D.agencyTypes[st.agency]]].filter(Boolean);
     $("week-range").textContent = scope.join(" · ") + " · " + short(week[0].iso) + " – " + short(week[6].iso) + ", " + week[6].iso.slice(0,4);
     $("weekly-section").querySelector(".note-sm").textContent = "Select a bar to map that day." +
@@ -1939,6 +1944,12 @@ header { justify-content:space-between; }
   }
 
   function update() {
+    // An explicit date wins over stale time constraints in shared links.
+    if (st.date >= 0) {
+      if (!dowOK(st.date)) st.dow = -1;
+      if (!yearOK(st.date)) st.year = dateYear[st.date];
+      if (!monthOK(st.date)) st.month = dateMonth[st.date];
+    }
     if ($("qnote")) $("qnote").textContent = "";
     const focused = document.activeElement;
     const focusKey = focused?.closest("#patterns") ? ["data-u", "data-place", "data-g", "data-mix", "data-clear", "data-month"].find(a => focused.hasAttribute(a)) : null;
@@ -1982,7 +1993,7 @@ header { justify-content:space-between; }
       if (!(mt && my && ma && mp && time)) continue;
       profile.total++;
       profile.hours[h]++;
-      const category = LABEL[typeCat[t]] || typeCat[t], agency = D.agencies[u];
+      const category = categoryLabel(typeCat[t]), agency = D.agencies[u];
       profile.categories.set(category, (profile.categories.get(category) || 0) + 1);
       profile.agencies.set(agency, (profile.agencies.get(agency) || 0) + 1);
       if (!replayByDate.has(d)) replayByDate.set(d, []);
@@ -3302,16 +3313,26 @@ header { justify-content:space-between; }
     const step = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-7, ArrowDown:7}[e.key];
     if (!step) return;
     e.preventDefault();
-    const cells = Array.from(grid.querySelectorAll("button"));
-    for (let i = cells.indexOf(e.target)+step; i >= 0 && i < cells.length; i += step) {
-      if (!cells[i].disabled) { cells[i].focus(); break; }
+    const dayMs = 86400000;
+    const start = Date.parse(D.dates[0]), end = Date.parse(D.dates.at(-1));
+    for (let time = Date.parse(e.target.dataset.iso) + step*dayMs;
+         time >= start && time <= end; time += step*dayMs) {
+      const iso = new Date(time).toISOString().slice(0,10);
+      if (!eligible.has(iso)) continue;
+      if (monthNumber(iso) !== shownMonth) drawMonth(monthNumber(iso));
+      grid.querySelector(`[data-iso="${iso}"]`).focus();
+      break;
     }
   };
   grid.onclick = e => { if (e.target.matches("button:enabled")) commitDay(eligible.get(e.target.dataset.iso)); };
   $("day-clear").onclick = () => commitDay("-1");
   $("day-close").onclick = () => calendar.close();
-  $("day-prev").onclick = () => drawMonth(shownMonth-1);
-  $("day-next").onclick = () => drawMonth(shownMonth+1);
+  for (const [id,delta] of [["day-prev",-1],["day-next",1]]) {
+    $(id).onclick = () => {
+      drawMonth(shownMonth + delta);
+      if ($(id).disabled) monthPicker.focus();
+    };
+  }
   yearPicker.onchange = monthPicker.onchange = () => drawMonth(+yearPicker.value*12 + +monthPicker.value);
   for (const id of ["exact-day","report-date","replay-date","surge-date"]) {
     const select = $(id), pair = document.createElement("div"), trigger = document.createElement("button");
@@ -3351,7 +3372,7 @@ header { justify-content:space-between; }
     const key = [surge.date, st.cat, st.type, st.group, st.agency, st.unit, st.place].join("|");
     if (surgeCache?.key === key) return surgeCache;
     const d = dateIdx.get(surge.date);
-    const refs = D.dates.flatMap((iso, j) => dateYear[j] === dateYear[d] && dateDow[j] === dateDow[d] && j !== d && !surgeEventDates.has(iso) && Math.abs(surgeDatesMs[j] - surgeDatesMs[d]) <= 42 * 86400000 ? [j] : []);
+    const refs = D.dates.flatMap((iso, j) => dateYear[j] === dateYear[d] && dateDow[j] === dateDow[d] && j !== d && D.dateReportFormats[j] === D.dateReportFormats[d] && !surgeEventDates.has(iso) && Math.abs(surgeDatesMs[j] - surgeDatesMs[d]) <= 42 * 86400000 ? [j] : []);
     const rows = surgeRowsByDate[d].filter(surgeMatch), referenceRows = refs.flatMap(j => surgeRowsByDate[j].filter(surgeMatch));
     const bins = Array.from({ length: 96 }, () => [0, 0, 0, 0]), reference = Array(96).fill(0);
     rows.forEach(i => bins[surgeQuarter(i)][surgeService(i)]++);
@@ -3378,7 +3399,7 @@ header { justify-content:space-between; }
     $("surge-context").innerHTML = event ? `${esc(event.title)} · <a href="${esc(event.source_url)}" target="_blank" rel="noopener noreferrer">NWS account</a>` : "";
     $("surge-kpis").innerHTML = `<div><strong>${fmt(rows.length)}</strong><span>Dispatches that day</span><small>${esc(dateLabel(surge.date))}</small></div><div><strong>${mean == null ? "—" : fmt1(mean)}</strong><span>Reference daily average</span><small>${comparable && mean > 0 ? `${fmt1(rows.length / mean)}× reference mean` : comparable ? "Reference mean is zero; no ratio" : "Insufficient reference dates"}</small></div><div><strong>${fmt(totals[data.peak])}</strong><span>${rows.length ? "Busiest 15 minutes" : "No matching dispatches on this date"}</span><small>${rows.length ? surgeRange(data.peak) : ""}</small></div>`;
     $("surge-kpis").dataset.total = rows.length; $("surge-kpis").dataset.referenceMean = mean ?? "";
-    $("surge-reference").textContent = `Reference: ${refs.length} nearby ${DOW_LONG[dateDow[data.d]]}s.${!comparable ? " Comparison unavailable (minimum 4 dates)." : refs.length < 8 ? " Small sample." : ""}`;
+    $("surge-reference").textContent = `Reference: ${refs.length} nearby ${DOW_LONG[dateDow[data.d]]}s with the same report format.${!comparable ? " Comparison unavailable (minimum 4 dates)." : refs.length < 8 ? " Small sample." : ""}`;
     $("surge-reference-dates").textContent = refs.length ? refs.map(d => D.dates[d]).join(", ") + ". Dates with zero matching dispatches are included." : "No eligible reference dates are covered.";
     $("surge-reference-dates").dataset.dates = refs.map(d => D.dates[d]).join(",");
     const W = Math.max(240, $("surge-chart").clientWidth || 960), H = 240, left = 40, right = 12, top = 14, bottom = 30, chartW = W-left-right, chartH = H-top-bottom;
@@ -3598,13 +3619,19 @@ header { justify-content:space-between; }
   function revealPage(name) {
     if (app.dataset.page === "report" || (app.dataset.page === name && name === "overview")) return;
     history.pushState(null, "", "#" + name);
+    lastRoute = location.hash;
     showPage();
   }
-  window.addEventListener("hashchange", () => {
+  let lastRoute = location.hash;
+  function navigateHistory() {
+    if (lastRoute === location.hash) return;
+    lastRoute = location.hash;
     showPage();
     // Back and Forward can restore an older query string while filters stay active.
     syncUrl();
-  });
+  }
+  window.addEventListener("popstate", navigateHistory);
+  window.addEventListener("hashchange", navigateHistory);
   showPage();
   document.querySelector(".app").inert = false;
   document.querySelector(".app").setAttribute("aria-busy", "false");

@@ -29,6 +29,7 @@ function datasetCounts() {
   const audit={utica:0,medical:0,fire:new Map(),tentative:0};
   const incident=header.indexOf('incident_cluster_id'), clusterSize=header.indexOf('agencies_in_cluster');
   const precision=header.indexOf('geo_precision');
+  const formats={}, formatColumn=header.indexOf('report_format');
   const surgeEvents=['2024-02-28','2024-02-29','2024-07-16','2025-06-22'];
   const surgeStats={all:{},utica:{},fire:{}};
   const surgeDateMs=iso=>Date.parse(iso+'T00:00:00Z');
@@ -59,6 +60,7 @@ function datasetCounts() {
     if(['LOCAL_POLICE','SHERIFF','STATE_POLICE','CAMPUS_POLICE'].includes(f[kind]))
       policeCounts[officerTypes.has(f[response]) ? 0 : adminTypes.test(f[response]) ? 1 : 2]++;
     const callDate=f[datetimeColumn].slice(0,10);
+    (formats[callDate] ??= new Set()).add(f[formatColumn]);
     if(nearSurge(callDate)) {
       const q=Math.floor((+f[datetimeColumn].slice(11,13)*60 + +f[datetimeColumn].slice(14,16))/15);
       const service=['LOCAL_POLICE','SHERIFF','STATE_POLICE','CAMPUS_POLICE'].includes(f[kind]) ? 0 : f[kind]==='FIRE' ? 1 : f[kind]==='EMS' ? 2 : 3;
@@ -130,7 +132,7 @@ function datasetCounts() {
     const home = [...a.towns].sort((a, b) => b[1] - a[1])[0][0];
     return [name, { known: a.known, unknown: a.unknown, out: a.known - a.dests.get(home) }];
   }));
-  return { total, audit, surgeStats, whitestown, whitesboro, fireUnknown, outside, population, comparison, seasonal:plain(seasonal), seasonalMonday:plain(seasonalMonday), policeMonths, policeDates, policeCounts, medical, discoveries, localProfiles };
+  return { total, audit, formats, surgeStats, whitestown, whitesboro, fireUnknown, outside, population, comparison, seasonal:plain(seasonal), seasonalMonday:plain(seasonalMonday), policeMonths, policeDates, policeCounts, medical, discoveries, localProfiles };
 }
 
 async function main() {
@@ -279,6 +281,26 @@ async function main() {
     await navigate(pageUrl+'?replayDate=2024-02-29#replay');
     assert.equal(await evaluate(`window.oneidaData.dates[+document.getElementById('replay-date').value]`),'2024-02-29');
     await navigate(pageUrl);
+    const categories = await evaluate(`[...new Set(window.oneidaData.types.map(t=>t[1]))]`);
+    for (const category of categories) {
+      await navigate(pageUrl+'?cat='+encodeURIComponent(category));
+      assert.equal(await evaluate(`document.querySelector('#cat').value`), category);
+    }
+    await navigate(pageUrl+'?cat=UNCATEGORIZED');
+    assert.equal(await evaluate(`document.querySelector('#cat').value`),'UNCATEGORIZED');
+    await evaluate(`document.querySelector('.section-nav a[href="#trends"]').click()`);
+    await delay(200);
+    await evaluate(`(()=>{const c=document.querySelector('#city');c.value='T:UTICA';c.dispatchEvent(new Event('change'));history.back()})()`);
+    for(const view of ['overview','trends']) {
+      if(view==='trends') await evaluate('history.forward()');
+      for(let i=0;i<40 && await evaluate(`document.querySelector('.app').dataset.page !== '${view}'`);i++) await delay(50);
+      assert.equal(await evaluate(`document.querySelector('.app').dataset.page`),view);
+      assert.equal(await evaluate(`document.querySelector('#city').value`),'T:UTICA');
+    }
+    await navigate(pageUrl+'?date=2024-07-16#time-patterns-section');
+    await evaluate(`document.querySelector('#heat [data-k="dow:0"]').click()`);
+    assert.equal(await evaluate(`document.querySelector('#report-date').value`),'-1');
+    await navigate(pageUrl);
     fullReport = true;
     await screenshot('mobile-overview');
     const covered=Object.keys(expected.comparison.dates).sort();
@@ -333,7 +355,8 @@ async function main() {
     console.log('PASS: selected street, tentative and grouped municipality points show their model distances; facilities do not invent accuracy, on desktop and mobile');
 
     const documentedSurges=['2024-02-28','2024-02-29','2024-07-16','2025-06-22'];
-    const referenceDates=iso=>Object.keys(expected.comparison.dates).filter(d=>d!==iso && !documentedSurges.includes(d) && d.slice(0,4)===iso.slice(0,4) && new Date(d+'T00:00:00Z').getUTCDay()===new Date(iso+'T00:00:00Z').getUTCDay() && Math.abs(Date.parse(d)-Date.parse(iso))<=42*86400000).sort();
+    const formatOf=iso=>[...expected.formats[iso]].sort().join('');
+    const referenceDates=iso=>Object.keys(expected.comparison.dates).filter(d=>formatOf(d)===formatOf(iso) && d!==iso && !documentedSurges.includes(d) && d.slice(0,4)===iso.slice(0,4) && new Date(d+'T00:00:00Z').getUTCDay()===new Date(iso+'T00:00:00Z').getUTCDay() && Math.abs(Date.parse(d)-Date.parse(iso))<=42*86400000).sort();
     async function checkSurge(date,scope='all') {
       const refs=referenceDates(date),stats=expected.surgeStats[scope],a=stats[date],bins=a?.bins||Array.from({length:96},()=>Array(4).fill(0));
       assert.deepEqual(await evaluate(`document.querySelector('#surge-reference-dates').dataset.dates.split(',').filter(Boolean).sort()`),refs);

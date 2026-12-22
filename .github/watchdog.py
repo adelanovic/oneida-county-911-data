@@ -29,30 +29,28 @@ def decide(runs, start, title):
     return "covered" if last["conclusion"] == "success" else "review"
 
 
+def check_slots(now, runs, repo):
+    failures = []
+    for slot in SLOTS:
+        start, mode = due(now, [slot])
+        if len(runs) >= 100 and min(r["created_at"] for r in runs) >= start.strftime("%Y-%m-%dT%H:%M:%SZ"):
+            raise SystemExit("History truncated. Inspect runs manually.")
+        status = decide(runs, start, PREFIX + mode)
+        print(mode, start.isoformat(), status)
+        if status == "review":
+            failures.append(mode)
+        if status == "missing" and now - start >= timedelta(hours=1):
+            subprocess.run(["gh", "workflow", "run", WORKFLOW, "--repo", repo,
+                            "--ref", "main", "-f", "mode=" + mode], check=True)
+    if failures:
+        raise SystemExit("Review previous failures: " + ", ".join(failures))
+
+
 def main():
-    now = datetime.now(timezone.utc)
-    start, mode = due(now, SLOTS)
-    title = PREFIX + mode
-    print(title, "due", start.isoformat())
     repo = os.environ["GITHUB_REPOSITORY"]
     url = f"repos/{repo}/actions/workflows/{WORKFLOW}/runs?branch=main&per_page=100"
     response = json.loads(subprocess.check_output(["gh", "api", url]))
-    runs = response["workflow_runs"]
-    if len(runs) == 100 and min(r["created_at"] for r in runs) >= start.strftime("%Y-%m-%dT%H:%M:%SZ"):
-        raise SystemExit("History truncated. Inspect runs manually.")
-    status = decide(runs, start, title)
-    print(status)
-    if status == "review":
-        raise SystemExit("Run already attempted. Review failure before retrying.")
-    if status != "missing":
-        return
-    if now - start < timedelta(hours=1):
-        print("Still within the one-hour grace period")
-        return
-    cmd = ["gh", "workflow", "run", WORKFLOW, "--repo", repo, "--ref", "main"]
-    if mode:
-        cmd.extend(["-f", "mode=" + mode])
-    subprocess.run(cmd, check=True)
+    check_slots(datetime.now(timezone.utc), response["workflow_runs"], repo)
 
 
 if __name__ == "__main__":

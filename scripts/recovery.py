@@ -14,7 +14,8 @@ import daily
 LEDGER = daily.ROOT / "sources/recovery.json"
 
 
-def recover(covered, ledger, fetch=daily.fetch, pause=time.sleep):
+def recover(covered, ledger, fetch=daily.fetch, pause=time.sleep, today=None):
+    today = today or date.today()
     found = {}
     # Probe one mid-month report per missing summer month first. Then
     # interleave months so one long gap cannot delay checks elsewhere.
@@ -23,8 +24,17 @@ def recover(covered, ledger, fetch=daily.fetch, pause=time.sleep):
     last = date.fromisoformat(max(covered))
     start = date.fromisoformat(min(covered)).replace(month=1, day=1)
     dates = (start + timedelta(days=i) for i in range((last - start).days + 1))
-    pending = [d for d in dates if d.isoformat() not in covered and
-               ledger.get(d.isoformat(), {}).get("status") not in ("not_found", "validated")]
+    def eligible(day):
+        record = ledger.get(day.isoformat(), {})
+        if day.isoformat() in covered or record.get("status") == "validated":
+            return False
+        if record.get("status") == "not_found":
+            # Legacy entries lacked timestamps. Start their cooldown on migration.
+            checked = record.setdefault("checked", today.isoformat())
+            return today - date.fromisoformat(checked) >= timedelta(days=30)
+        return True
+
+    pending = [d for d in dates if eligible(d)]
 
     def priority(day):
         attempts = ledger.get(day.isoformat(), {}).get("attempts", 0)
@@ -34,7 +44,7 @@ def recover(covered, ledger, fetch=daily.fetch, pause=time.sleep):
     pending.sort(key=priority)
     for d in pending[:3]:
         key = d.isoformat()
-        record = {"attempts": ledger.get(key, {}).get("attempts", 0) + 1, "results": {}}
+        record = {"checked": today.isoformat(), "attempts": ledger.get(key, {}).get("attempts", 0) + 1, "results": {}}
         ledger[key] = record
         for url in backfill.candidates(d):
             pause(20)
@@ -52,7 +62,10 @@ def recover(covered, ledger, fetch=daily.fetch, pause=time.sleep):
                 record["status"] = "retry"
                 return found
             if not body.startswith(b"%PDF-"):
-                raise ValueError(f"Unexpected county response for {key}")
+                record["results"][url] = "not_pdf"
+                record["status"] = "retry"
+                print(f"::warning::Non-PDF response for {key}. Deferred for retry.")
+                break
             record["results"][url] = 200
             found[url] = (key, body)
             record["status"] = "downloaded"

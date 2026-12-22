@@ -52,4 +52,16 @@ class RecoveryTests(unittest.TestCase):
         result = recover(covered, ledger, lambda url: b"%PDF-", lambda _: None)
         self.assertEqual({day for day, _ in result.values()}, {"2027-01-01", "2028-02-29"})
         self.assertTrue(any("/2027/01/January-1-2027.pdf" in url for url in result))
-        self.assertEqual(ledger["2026-12-31"], {"status": "not_found"})
+        self.assertEqual(ledger["2026-12-31"]["status"], "not_found")
+
+    def test_temporary_missing_report_and_invalid_body(self):
+        ledger = {"2026-01-02": {"status":"not_found", "checked":"2026-01-01"}}
+        covered = {"2026-01-01","2026-01-04"}
+        result = recover(covered, ledger, lambda _: b"html", lambda _: None, date(2026,1,30))
+        self.assertFalse(result)
+        self.assertEqual(ledger["2026-01-03"]["status"], "retry")
+        self.assertEqual(ledger["2026-01-02"]["status"], "not_found")
+        result = recover(covered, ledger, lambda url: b"%PDF-" if "-2-" in url else b"html",
+                         lambda _: None, date(2026,1,31))
+        self.assertEqual([day for day, _ in result.values()], ["2026-01-02"])
+        self.assertEqual(ledger["2026-01-03"]["attempts"], 2)
