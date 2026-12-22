@@ -261,6 +261,27 @@ STREET_SUFFIXES = {"ST", "RD", "AVE", "BLVD", "DR", "LN", "PL", "CT", "CIR", "TE
                    "TPKE", "PK", "PARK", "SQ", "TRL", "LOOP", "PLZ", "ROW", "XING", "EXT"}
 
 
+# Remove number prefixes, including unit letters and ranges, from each street.
+# Ordinals (2ND ST), route identifiers (ROUTE 8) and decimal mile markers survive.
+ADDRESS_PREFIX = re.compile(r"(^|/\s*)#?\d+[A-Z]?(?:-\d+[A-Z]?)?(?:\s+1/2)?(?:\s+|$)", re.I)
+# Free-text locations may put a business or facility before the address.
+FACILITY_ADDRESS = re.compile(
+    r"\b([A-Z]+)\s+#?\d+[A-Z]?\s+(?=(?:[A-Z]+\s+){1,5}(?:"
+    + "|".join(sorted(STREET_SUFFIXES)) + r"|STREET|ROAD|AVENUE|DRIVE|LANE)\b)", re.I)
+ROUTE_WORDS = {"ROUTE", "RTE", "RT", "HIGHWAY", "HWY", "INTERSTATE", "EXIT", "MILE", "TRAIL", "STOP", "NY", "US", "STATE"}
+
+
+def public_location(value):
+    value = FACILITY_ADDRESS.sub(
+        lambda m: m[0] if m[1].upper() in ROUTE_WORDS else m[1] + " ", value.strip())
+    # Some extraction results consist of multiple number tokens.
+    while True:
+        clean = ADDRESS_PREFIX.sub(r"\1", value).strip()
+        if clean == value:
+            return clean
+        value = clean
+
+
 def std_street(s):
     s = s.upper().strip()
     s = re.sub(r"^(STATE ROUTE|UNITED STATES ROUTE|US ROUTE|NYS ROUTE)\b", "ROUTE", s)
@@ -429,8 +450,10 @@ def main():
     df["latitude"] = coords[0]
     df["longitude"] = coords[1]
     loc_clean = loc.where(coords[0].isna(), "")
-    df["location_raw"] = loc
-    df["street"] = loc_clean.map(std_street)
+    # Keep distinct reported sites separate for clustering, but never export that key.
+    df["_source_street"] = loc_clean.map(std_street)
+    df["location_raw"] = loc.where(coords[0].notna(), loc_clean.map(public_location))
+    df["street"] = df.location_raw.where(coords[0].isna(), "").map(std_street)
     df["is_intersection"] = df.street.str.contains(" / ", regex=False)
     df["city_raw"] = raw.city.map(lambda c: join_lines(c, vocab)).str.upper()
     city = df.city_raw.replace(CITY_FIX)
@@ -466,7 +489,7 @@ def main():
     # Incident clustering: several agencies dispatched to one emergency appear as separate rows with the same
     # type and place within a short window. Heuristic; rows with no location only cluster when nearly simultaneous.
     df = df.sort_values(["_dt", "source_file", "row_in_file"]).reset_index(drop=True)
-    df["_place"] = df.street + "|" + df.city
+    df["_place"] = df._source_street + "|" + df.city
     cluster = [0] * len(df)
     next_id = 0
     open_by_key = {}  # (type, reported place) -> (cluster id, first time)

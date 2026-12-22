@@ -47,7 +47,7 @@ The dispatch data covers 955 days: 366 in 2024, 365 in 2025, 224 in 2026. Three 
 | `mpds_protocol` `mpds_protocol_name` | Protocol 1–37 (e.g. 26 = SICK PERSON). |
 | `mpds_level` `mpds_level_rank` | Determinant level `O/A/B/C/D/E`, ranked 0–5 (higher = more urgent). |
 | `mpds_description` | Text after the code. |
-| `street` | Street or block name (the reports print no house numbers). The new-format spelling is converted to older style: `NORTH`→`N`, `SAINT`→`ST`, `STATE ROUTE`→`ROUTE`. |
+| `street` | Street or block name with suspected house-number prefixes removed. The new-format spelling is converted to older style: `NORTH`→`N`, `SAINT`→`ST`, `STATE ROUTE`→`ROUTE`. |
 | `is_intersection` | The street contains ` / `. |
 | `city` | Normalized reported city, town or village code, including reviewed truncation/typo corrections. |
 | `city_raw` | Repaired source municipality text before code corrections; retained for provenance. |
@@ -64,7 +64,7 @@ The dispatch data covers 955 days: 366 in 2024, 365 in 2025, 224 in 2026. Three 
 | `geo_expected_error_m` | Modeled expected distance under an assumed distribution of address ranges/road lengths. This is not a measured distance to the incident or a validated accuracy probability. Long roads can have several km of uncertainty. Blank for landmark estimates, including county CAD apartment/access features, because facility geometry does not establish incident accuracy. County road estimates use road-length weighting. |
 | `incident_cluster_id` | Heuristic group with the same type and reported place, bounded to 120 s from its first row (5 s for municipality-only records). Coordinates distinguish coordinate-only locations. Completely unspecified locations are not merged. |
 | `agencies_in_cluster` | Number of distinct agencies in that cluster. |
-| `agency_raw` `response_type_raw` `location_raw` | Cleaned text before normalization, for auditing. |
+| `agency_raw` `response_type_raw` `location_raw` | Cleaned text before normalization, with suspected house numbers removed from location text. |
 | `report_date` `report_format` `report_version` `source_file` `page` `row_in_file` | Source provenance. `report_date` is the nominal file date (first covered date for supplied monthly PDFs); use `call_datetime` for dispatch-date analysis. Format `A` = "Media Summary Report" through the morning of July 15, 2025; format `B` = "Oneida County Media Report" from that day. July's combined PDF retains its original June folder path; dispatch timestamps determine July coverage. |
 
 ## Caveats for modeling

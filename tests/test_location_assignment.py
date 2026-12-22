@@ -11,6 +11,18 @@ spec.loader.exec_module(build)
 
 
 class LocationAssignmentTests(unittest.TestCase):
+    def test_public_streets_hide_address_numbers(self):
+        for source, expected in [
+            ("123 MAIN ST T", "MAIN ST T"), ("12B EXAMPLE AVE", "EXAMPLE AVE"),
+            ("123-125 ROUTE 365", "ROUTE 365"), ("123 2ND ST V", "2ND ST V"),
+            ("MAIN ST / 123 TEST RD", "MAIN ST / TEST RD"),
+            ("TEST HOSPITAL 123 TEST RD", "TEST HOSPITAL TEST RD"),
+            ("1ST AVE", "1ST AVE"), ("ROUTE 8", "ROUTE 8"),
+            ("ROUTE 12B ACCESS RD", "ROUTE 12B ACCESS RD"),
+            ("STATE ROUTE 12B", "STATE ROUTE 12B"), ("123 456", ""),
+        ]:
+            self.assertEqual(build.public_location(source), expected)
+
     def test_neighboring_places_do_not_default_to_oneida(self):
         for city, county in [("OSWEGO COUNTY", "OSWEGO"), ("PLAINFIELD OTSEGO CO", "OTSEGO"),
                              ("RUSSIA", "HERKIMER"), ("RUSSIA HERKIMER COUNTY", "HERKIMER"),

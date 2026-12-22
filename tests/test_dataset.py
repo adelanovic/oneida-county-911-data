@@ -22,6 +22,12 @@ class DatasetRegressionTests(unittest.TestCase):
                                       "<u2" if k in ["t", "d", "l", "k", "s", "f", "v", "r"] else "u1")
                        for k, v in cls.data["records"].items()}
 
+    def test_public_locations_have_no_address_prefixes(self):
+        prefix = re.compile(r"(?:^|/\s*)#?\d+[A-Z]?(?:-\d+[A-Z]?)?(?:\s|$)", re.I)
+        for values in (self.df.street.unique(), self.df.location_raw.unique(),
+                       self.data["streets"], [point[2] for point in self.data["locations"]]):
+            self.assertEqual(sum(bool(prefix.search(value)) for value in values), 0)
+
     def test_population_reporting_areas_match_census_2024(self):
         est = pd.read_csv(ROOT / "geo/census/sub-est.csv", dtype=str, encoding="latin-1")
         est = est[(est.STATE == "36") & (est.COUNTY == "065")]

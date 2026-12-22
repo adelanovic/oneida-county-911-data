@@ -137,6 +137,10 @@ jobs:
         run: |
           python -I -B scripts/publication.py apply "$PACKAGE" "$RUNNER_TEMP/data"
           if [[ "$PACKAGE" != ledger ]]; then
+            # A full refresh must retire older public copies after privacy corrections.
+            if [[ "$PACKAGE" == refresh ]]; then
+              git rm -q -- 'docs/assets/*.gz'
+            fi
             python -I -B geo/make_map_page.py geo/vendor/leaflet-1.9.4.css
             test "$(sha256sum docs/index.html output/map/oneida_911_map.html | sha256sum | cut -d' ' -f1)" = "$MAP_HASH"
           fi
