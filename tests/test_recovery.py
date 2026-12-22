@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
@@ -54,7 +55,8 @@ class RecoveryTests(unittest.TestCase):
         self.assertTrue(any("/2027/01/January-1-2027.pdf" in url for url in result))
         self.assertEqual(ledger["2026-12-31"]["status"], "not_found")
 
-    def test_temporary_missing_report_and_invalid_body(self):
+    @patch("builtins.print")
+    def test_temporary_missing_report_and_invalid_body(self, warning):
         ledger = {"2026-01-02": {"status":"not_found", "checked":"2026-01-01"}}
         covered = {"2026-01-01","2026-01-04"}
         result = recover(covered, ledger, lambda _: b"html", lambda _: None, date(2026,1,30))
@@ -65,3 +67,4 @@ class RecoveryTests(unittest.TestCase):
                          lambda _: None, date(2026,1,31))
         self.assertEqual([day for day, _ in result.values()], ["2026-01-02"])
         self.assertEqual(ledger["2026-01-03"]["attempts"], 2)
+        self.assertIn("::warning::Non-PDF response", warning.call_args.args[0])
