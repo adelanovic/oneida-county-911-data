@@ -263,6 +263,22 @@ async function main() {
     }
     assert.equal(await evaluate(`document.querySelector('#city').value`),'T:UTICA');
     await evaluate(`document.querySelector('#reset').click()`);
+    await navigate(pageUrl+'?year=2024#replay');
+    const calendarResult = await evaluate(`(()=>{
+      const get = id => document.getElementById(id);
+      const choose = (id,v) => { get(id).value=v;get(id).dispatchEvent(new Event('change')); };
+      get('replay-date-calendar').click();
+      choose('day-year','2025');
+      const blocked = get('day-grid').querySelectorAll('button:enabled').length === 0;
+      choose('day-year','2024');choose('day-month','1');
+      const rect=get('day-dialog').getBoundingClientRect();
+      get('day-grid').querySelector('[data-iso="2024-02-29"]').click();
+      return {blocked, fits:rect.left>=0 && rect.right<=innerWidth, date:new URL(location.href).searchParams.get('replayDate'), closed:!get('day-dialog').open};
+    })()`);
+    assert.deepEqual(calendarResult,{blocked:true,fits:true,date:'2024-02-29',closed:true});
+    await navigate(pageUrl+'?replayDate=2024-02-29#replay');
+    assert.equal(await evaluate(`window.oneidaData.dates[+document.getElementById('replay-date').value]`),'2024-02-29');
+    await navigate(pageUrl);
     fullReport = true;
     await screenshot('mobile-overview');
     const covered=Object.keys(expected.comparison.dates).sort();

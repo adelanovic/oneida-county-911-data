@@ -6,6 +6,7 @@
 <meta name="description" content="Where Oneida County, NY 911 dispatches happened in 2024-2026, filterable by call type, town, responder and year.">
 <style>body { margin: 0; } [hidden] { display: none !important; }</style>
 <title>Oneida County 911 Call Map</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230963bf'/%3E%3Cpath d='M3 16h7l4-8 5 16 3-8h7' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
 <script>
   // Theme is applied before first paint: the saved choice, or "auto" (follow the system setting) by default.
   (() => { let t = "auto"; try { t = localStorage.getItem("theme") || "auto"; } catch (e) {}
@@ -103,7 +104,7 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 #profile-place { max-width:100%; }
 .patterns > [id] { scroll-margin-top: 12px; }
 .replay-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
-.replay-controls label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; font-size: .8rem; }
+.replay-controls label, .replay-controls .replay-date { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; font-size: .8rem; }
 .replay-controls select { width: 100%; min-width: 0; max-width: 100%; }
 .replay-controls .replay-date { flex: 1 1 18rem; }
 .replay-controls button { min-height: 42px; }
@@ -174,7 +175,7 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 .approx { display: flex; gap: 8px; align-items: center; }
 .approx i { width: 12px; height: 12px; border-radius: 50%; border: 1.5px dashed var(--dot); flex: none; }
 .surge-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
-.surge-controls label { display: grid; gap: 4px; min-width: 0; font-size: .82rem; flex: 1 1 18rem; }
+.surge-controls label, .surge-controls .surge-day { display: grid; gap: 4px; min-width: 0; font-size: .82rem; flex: 1 1 18rem; }
 .surge-controls select { width: 100%; min-height: 44px; }
 .surge-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .surge-kpis div { padding: 12px; background: var(--dot-soft); border-radius: 6px; }
@@ -298,6 +299,20 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 .trend-year { display: grid; gap: 6px; margin-bottom: 16px; }
 .trend-year h3 { margin: 0; font-size: .95rem; }
 .trend-detail { min-height: 1.5em; font-size: .84rem; color: var(--ink-2); }
+.date-pair { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:6px; min-width:0; max-width:100%; }
+.date-pair select { min-width:0; width:100%; height:44px; }
+.date-pair .btn { height:44px; padding:0; justify-content:center; color:var(--dot); }
+#day-dialog { width:min(25rem,calc(100vw - 16px)); padding:14px; overflow:auto; max-height:92dvh; }
+#day-dialog .help-dialog-head { align-items:center; margin-bottom:8px; }
+.day-controls { display:grid; grid-template-columns:36px minmax(0,1fr) 76px 36px; gap:4px; }
+.day-controls > * { min-width:0; padding:0 3px; height:44px; justify-content:center; }
+#day-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:3px; margin:12px 0 6px; text-align:center; }
+#day-grid span { font-size:.76rem; color:var(--ink-2); }
+#day-grid button { border:0; border-radius:7px; font:inherit; color:var(--ink); background:var(--dot-soft); min-height:42px; cursor:pointer; }
+#day-grid button:disabled { color:var(--muted); background:transparent; cursor:default; }
+#day-grid button.missing { text-decoration:line-through; }
+#day-grid button[aria-pressed=true], #day-grid button:enabled:hover { background:var(--dot); color:var(--panel); }
+#day-note { font-size:.8rem; margin:6px 0; color:var(--ink-2); }
 .chart-picker { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: .84rem; }
 .chart-picker select, .chart-picker button, .chart-picker input { min-height: 44px; }
 .trend-box .dotday { fill: var(--q4); }
@@ -832,7 +847,7 @@ header { justify-content:space-between; }
     <div class="chart card wide" id="replay-section">
       <div class="chart-head"><h2>Replay a day</h2><p>Playback follows recorded dispatch times, not vehicle movements, response durations or live activity. Every row is an agency dispatch, not a distinct emergency. Times retain their reported minute or second precision; simultaneous records have no inferred order. Pulses summarize the preceding 15 simulated minutes at estimated locations; facility and municipality estimates remain approximate. Unmapped and hidden outside-county dispatches stay in the counts and feed. The date picker applies only to replay; the page's time, location, call-type and agency filters limit available dispatches. Changing those filters pauses playback. Missing report dates are unavailable, not zero activity. Playback pauses when the page is hidden or the replay leaves the screen. Reduced-motion settings suppress expanding pulses.</p></div>
       <div class="replay-controls">
-        <label class="replay-date">Replay date<select id="replay-date" aria-label="Replay date"></select></label>
+        <div class="replay-date"><label for="replay-date">Replay date</label><select id="replay-date" aria-label="Replay date"></select></div>
         <button class="btn" type="button" id="replay-play" aria-pressed="false">Play</button>
         <button class="btn" type="button" id="replay-restart">Start over</button>
         <label>Playback speed<select id="replay-speed"><option value="60">1 minute / second</option><option value="300">5 minutes / second</option><option value="900" selected>15 minutes / second</option><option value="3600">1 hour / second</option></select></label>
@@ -845,7 +860,7 @@ header { justify-content:space-between; }
     </div>
     <div class="chart card wide" id="surge-section">
       <div class="chart-head"><h2>Surge review</h2><p>Review recorded dispatch workload in 15-minute intervals, not unit availability, response performance or confirmed weather impacts. References are covered dates on the same weekday, in the same calendar year and within six weeks before or after the review date. The selected date and all annotated weather dates are excluded. At least four reference dates are required for a mean; fewer than eight are flagged as a small reference sample. Matching reference dates with zero selected dispatches remain in the denominator. Missing reports are never treated as zero. References may contain other unusual events and are not a causal estimate or statistical significance test. Place, responder and call-type filters apply equally to both sides. The review uses its own date and full-day timeline, replacing page year, exact date, month, weekday and hour filters. Reported town assignments are used without estimated street coordinates. Matching unmapped dispatches and destinations hidden from the map remain included. Call-type change is observed count minus reference mean, not dispatches proven caused by an event. Counts are agency dispatches; multiple agencies may attend one emergency. No durations or simultaneous busy-unit counts can be inferred. Explore and Replay replace the page's time filters with the review date; Replay starts paused at the selected interval.</p></div>
-      <div class="surge-controls"><label>Review date<select id="surge-date" aria-label="Surge review date"></select></label><label>Detail window<select id="surge-scope"><option value="interval">Selected 15 minutes</option><option value="cumulative">Day through selected interval</option><option value="day">Whole day</option></select></label></div>
+      <div class="surge-controls"><div class="surge-day"><label for="surge-date">Review date</label><select id="surge-date" aria-label="Surge review date"></select></div><label>Detail window<select id="surge-scope"><option value="interval">Selected 15 minutes</option><option value="cumulative">Day through selected interval</option><option value="day">Whole day</option></select></label></div>
       <div class="surge-context" id="surge-context"></div>
       <div class="insight" id="surge-report-warning" hidden>From July 15, 2025: traffic stops and premise checks omitted; minute-level timestamps.</div>
       <div class="insight">Uses place, responder and call-type filters; time filters are separate.</div>
@@ -876,7 +891,7 @@ header { justify-content:space-between; }
       </div>
       <div class="scroll-x"><div class="cal-wrap" id="cal"></div></div>
       <div class="ramp" id="cal-ramp"></div>
-      <label class="chart-picker">Filter by report date <select id="report-date" aria-label="Filter by report date"></select></label>
+      <div class="chart-picker"><label for="report-date">Filter by report date</label><select id="report-date" aria-label="Filter by report date"></select></div>
       <div class="weather-events" id="coverage-weather" aria-label="Documented weather events"></div>
     </div>
     <div class="chart card wide" id="flows-section">
@@ -1029,6 +1044,18 @@ header { justify-content:space-between; }
   </section>
 </div>
 <div class="tip-float" id="tipf" hidden></div>
+<dialog class="help-dialog" id="day-dialog" aria-labelledby="day-heading" aria-describedby="day-note">
+  <div class="help-dialog-head"><h2 id="day-heading">Choose a date</h2><button class="btn help-close" type="button" id="day-close">Close</button></div>
+  <div class="day-controls">
+    <button class="btn" type="button" id="day-prev" aria-label="Previous month">‹</button>
+    <select id="day-month" aria-label="Calendar month"></select>
+    <select id="day-year" aria-label="Calendar year"></select>
+    <button class="btn" type="button" id="day-next" aria-label="Next month">›</button>
+  </div>
+  <div id="day-grid"></div>
+  <p id="day-note" role="status"></p>
+  <button type="button" class="btn" id="day-clear">All report dates</button>
+</dialog>
 <dialog class="help-dialog" id="chart-help-dialog" aria-labelledby="chart-help-title">
   <div class="help-dialog-head"><h2 id="chart-help-title"></h2><button type="button" class="btn help-close" id="chart-help-close" autofocus>Close</button></div>
   <div class="help-dialog-body" id="chart-help-body"></div>
@@ -1233,7 +1260,7 @@ window.loadOneidaData = async function () {
     $("active-summary").textContent = summary;
     $("active-summary").hidden = !summary;
     $("filter-toggle").textContent = summary ? "Edit filters" : "Filters";
-    $("reset").hidden = Object.keys(DEFAULT).every(k => st[k] === DEFAULT[k]) && flowKind === "FIRE" && pcMode === "T" && pcScale === "observed" && !cmp.common && cmp.mode === "place" && cmp.a === "T:UTICA" && cmp.b === "T:ROME" && cmp.ya === 0 && cmp.yb === D.years.length - 1 && selected == null && !userMoved && !qIn.value && !storySelection && !storyRoutine && !surge.touched;
+    $("reset").hidden = Object.keys(DEFAULT).every(k => st[k] === DEFAULT[k]) && flowKind === "FIRE" && pcMode === "T" && pcScale === "observed" && !cmp.common && cmp.mode === "place" && cmp.a === "T:UTICA" && cmp.b === "T:ROME" && cmp.ya === 0 && cmp.yb === D.years.length - 1 && selected == null && !userMoved && !qIn.value && !storySelection && !storyRoutine && !surge.touched && !replayChosen;
     document.querySelectorAll("[data-hour-picker]").forEach(el => el.value = st.hour);
     const datePicker = $("report-date");
     datePicker.replaceChildren(opt(-1, "All report dates"), ...D.dates.flatMap((iso, d) => yearOK(d) && dowOK(d) ? [opt(d, dateLabel(iso))] : []));
@@ -1270,6 +1297,7 @@ window.loadOneidaData = async function () {
   });
   $("exact-day").onchange = $("report-date").onchange = e => { st.date = +e.target.value; if (st.date >= 0 && st.month >= 0) st.month = dateMonth[st.date]; update(); };
   $("reset").onclick = () => { Object.assign(st, DEFAULT); storySelection = ""; storyRoutine = false; selected = null; userMoved = false; pcMode = "T"; pcScale = "observed"; flowKind = "FIRE"; markFlowKind();
+    replayChosen = false; replayDate = "";
     Object.assign(surge, { date: surgeDefaultDate, bin: -1, scope: "interval", touched: false, allAgencies: false, allTowns: false });
     qIn.value = ""; hits = []; active = -1; renderSugg(); $("qnote").textContent = "";
     Object.assign(cmp, { mode: "place", a: "T:UTICA", b: "T:ROME", ya: 0, yb: D.years.length - 1, common: false });
@@ -2139,6 +2167,7 @@ window.loadOneidaData = async function () {
   const DOW_KEY = DOW.map(d => d.toLowerCase());
   function toQuery() {
     const q = new URLSearchParams();
+    if (replayChosen && replayDate !== "") q.set("replayDate", D.dates[replayDate]);
     if (surge.touched) { q.set("surge", surge.date); q.set("surgeAt", surge.bin); q.set("surgeScope", surge.scope); }
     if (storySelection) q.set("story", storySelection);
     if (storyRoutine) q.set("storyRoutine", "1");
@@ -2174,6 +2203,7 @@ window.loadOneidaData = async function () {
   }
   function fromQuery() {
     const q = new URLSearchParams(location.search);
+    if (dateIdx.has(q.get("replayDate"))) { replayChosen = true; replayDate = dateIdx.get(q.get("replayDate")); }
     if (dateIdx.has(q.get("surge"))) {
       surge.date = q.get("surge"); surge.touched = true;
       if (/^\d{1,2}$/.test(q.get("surgeAt")) && +q.get("surgeAt") < 96) surge.bin = +q.get("surgeAt");
@@ -3017,6 +3047,7 @@ window.loadOneidaData = async function () {
   const replayMap = L.map("replay-map", {zoomSnap:0.1, attributionControl:false, scrollWheelZoom:false, maxZoom:15, maxBoundsViscosity:1});
   const replayBase = L.layerGroup().addTo(replayMap), replayDots = L.layerGroup().addTo(replayMap);
   const replayRenderer = L.canvas({padding:0.5});
+  let replayChosen = false;
   let replayDays = new Map(), replayRows = [], replayDate = "", replaySeconds = 0;
   let replayPlaying = false, replayFrame = 0, replayLast = 0, replayPaint = 0, replayTheme = "", replayVisible = false;
   let replayFeedKey = "", replayBounds, replayOverview = true;
@@ -3090,6 +3121,7 @@ window.loadOneidaData = async function () {
     pauseReplay(); replayDate = date; replaySeconds = 0; replayFeedKey = "!";
     replayRows = [...(replayDays.get(date) || [])].sort((a,b) => R.z[a]-R.z[b] || a-b);
     $("replay-date").value = date;
+    $("replay-date-calendar").disabled = !replayRows.length;
     const hours = Array(24).fill(0); for (const i of replayRows) hours[R.h[i]]++;
     const max = Math.max(1,...hours);
     $("replay-hours").innerHTML = hours.map((n,h) => `<button type="button" data-replay-hour="${h}" style="height:${Math.max(7,n/max*100)}%" aria-label="Seek to ${replayClock(h*3600)}; ${fmt(n)} dispatches in this hour" title="${replayClock(h*3600)}: ${fmt(n)} dispatches"></button>`).join("");
@@ -3105,10 +3137,15 @@ window.loadOneidaData = async function () {
     if (unchanged && replayDate !== "") { replayFeedKey = "!"; renderReplay(); return; }
     $("replay-date").innerHTML = keys.map(d => `<option value="${d}">${esc(dateLabel(D.dates[d]))} · ${fmt(days.get(d).length)} dispatches</option>`).join("");
     const busiest = keys.reduce((best,d) => best === "" || days.get(d).length > days.get(best).length ? d : best, "");
+    if (!days.has(replayDate)) replayChosen = false;
     chooseReplayDay(days.has(replayDate) ? replayDate : busiest);
   }
   function seekReplay(seconds) { pauseReplay(); replaySeconds = Math.min(86400,Math.max(0,seconds)); replayMap.closePopup(); renderReplay(); }
-  $("replay-date").addEventListener("change", e => chooseReplayDay(+e.target.value));
+  $("replay-date").addEventListener("change", e => {
+    replayChosen = true;
+    chooseReplayDay(+e.target.value);
+    syncControls(); syncUrl();
+  });
   $("replay-restart").addEventListener("click", () => seekReplay(0));
   $("replay-seek").addEventListener("input", e => seekReplay(+e.target.value));
   $("replay-hours").addEventListener("click", e => { const b = e.target.closest("[data-replay-hour]"); if (b) seekReplay(+b.dataset.replayHour*3600); });
@@ -3270,6 +3307,91 @@ window.loadOneidaData = async function () {
   const surgeService = i => POLICE.has(D.agencyTypes[R.a[i]]) ? 0 : D.agencyTypes[R.a[i]] === "FIRE" ? 1 : D.agencyTypes[R.a[i]] === "EMS" ? 2 : 3;
   const surgeRange = j => `${replayClock(j * 900)}–${replayClock((j + 1) * 900)}`;
   const surgeMatch = i => typeOK(R.t[i]) && agOK(R.a[i]) && unitOK(R.u[i]) && cityOK[R.c[i]];
+  // Use the existing selectors as the source of truth for each calendar's scope.
+  const calendar = $("day-dialog"), grid = $("day-grid");
+  const monthPicker = $("day-month"), yearPicker = $("day-year");
+  monthPicker.append(...MONTH_NAMES.map((name,i) => opt(i,name)));
+  for (let y = D.years[0]; y <= D.years.at(-1); y++) yearPicker.append(opt(y,y));
+  let owner, eligible, shownMonth;
+  const monthNumber = iso => +iso.slice(0,4)*12 + +iso.slice(5,7)-1;
+  const firstMonth = monthNumber(D.dates[0]), lastMonth = monthNumber(D.dates.at(-1));
+  function drawMonth(number) {
+    shownMonth = Math.max(firstMonth, Math.min(lastMonth, number));
+    const year = Math.floor(shownMonth/12), month = shownMonth%12;
+    yearPicker.value = year;
+    monthPicker.value = month;
+    for (const o of monthPicker.options) o.disabled = year*12 + +o.value < firstMonth || year*12 + +o.value > lastMonth;
+    $("day-prev").disabled = shownMonth === firstMonth;
+    $("day-next").disabled = shownMonth === lastMonth;
+    grid.replaceChildren(...DOW.map(day => {
+      const cell = document.createElement("span"); cell.textContent = day; return cell;
+    }));
+    let count = 0;
+    const length = new Date(Date.UTC(year,month+1,0)).getUTCDate();
+    for (let day=1; day<=length; day++) {
+      const iso = new Date(Date.UTC(year,month,day)).toISOString().slice(0,10);
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = day; b.dataset.iso = iso;
+      if (day === 1) b.style.gridColumnStart = dowOf(iso)+1;
+      const outside = iso < D.dates[0] || iso > D.dates.at(-1);
+      const missing = !outside && !dateIdx.has(iso);
+      b.disabled = !eligible.has(iso);
+      b.hidden = outside;
+      if (!b.disabled) count++;
+      b.classList.toggle("missing",missing);
+      b.setAttribute("aria-label",dateLabel(iso) + (missing ? ", no report" : b.disabled ? ", excluded by filters" : ""));
+      b.setAttribute("aria-pressed",String(!b.disabled && eligible.get(iso) === owner.value));
+      grid.append(b);
+    }
+    $("day-note").textContent = MONTH_NAMES[month] + " " + year + " · " + count +
+      " available. Crossed-out dates have no report. Other dimmed days are excluded by filters.";
+  }
+  function commitDay(value) {
+    calendar.close();
+    owner.value = value;
+    owner.dispatchEvent(new Event("change",{bubbles:true}));
+  }
+  grid.onkeydown = e => {
+    const step = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-7, ArrowDown:7}[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const cells = Array.from(grid.querySelectorAll("button"));
+    for (let i = cells.indexOf(e.target)+step; i >= 0 && i < cells.length; i += step) {
+      if (!cells[i].disabled) { cells[i].focus(); break; }
+    }
+  };
+  grid.onclick = e => { if (e.target.matches("button:enabled")) commitDay(eligible.get(e.target.dataset.iso)); };
+  $("day-clear").onclick = () => commitDay("-1");
+  $("day-close").onclick = () => calendar.close();
+  $("day-prev").onclick = () => drawMonth(shownMonth-1);
+  $("day-next").onclick = () => drawMonth(shownMonth+1);
+  yearPicker.onchange = monthPicker.onchange = () => drawMonth(+yearPicker.value*12 + +monthPicker.value);
+  for (const id of ["exact-day","report-date","replay-date","surge-date"]) {
+    const select = $(id), pair = document.createElement("div"), trigger = document.createElement("button");
+    const label = select.labels[0].textContent.trim();
+    pair.className = "date-pair";
+    select.before(pair); pair.append(select,trigger);
+    trigger.type = "button"; trigger.className = "btn"; trigger.id = id + "-calendar";
+    trigger.setAttribute("aria-haspopup","dialog"); trigger.setAttribute("aria-controls","day-dialog");
+    trigger.setAttribute("aria-label","Open calendar for " + label.toLowerCase());
+    trigger.innerHTML = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18M7 15h3m4 0h3"/></svg>';
+    trigger.onclick = () => {
+      owner = select;
+      eligible = new Map();
+      for (const o of select.options) {
+        const iso = id === "surge-date" ? o.value : D.dates[+o.value];
+        if (iso) eligible.set(iso,o.value);
+      }
+      if (id === "replay-date") pauseReplay();
+      $("day-heading").textContent = label;
+      $("day-clear").hidden = !select.querySelector('option[value="-1"]');
+      const selectedDate = id === "surge-date" ? select.value : D.dates[+select.value];
+      drawMonth(monthNumber(selectedDate || [...eligible.keys()].at(-1) || D.dates.at(-1)));
+      calendar.showModal();
+      (grid.querySelector('[aria-pressed="true"]') || monthPicker).focus();
+    };
+  }
+
   const surgeReviewOptions = $("surge-date");
   const surgeDocumented = document.createElement("optgroup"); surgeDocumented.label = "Documented weather events";
   const surgeOther = document.createElement("optgroup"); surgeOther.label = "Other covered report dates";
