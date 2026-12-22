@@ -1,6 +1,6 @@
 # Oneida County 911 dispatch records — ML dataset
 
-Built from 749 PDFs (public downloads and files supplied by the Oneida County 911 Director) in `../Oneida_County_911_Reports/reports/`.
+Built from 750 PDFs (public downloads and files supplied by the Oneida County 911 Director) in `../Oneida_County_911_Reports/reports/`.
 
 ```
 python -I extract_raw.py            # PDFs -> output/raw_records.csv + extraction_log.csv
@@ -14,15 +14,15 @@ python -I geo/make_map_page.py geo/vendor/leaflet-1.9.4.css # publishable HTML
 
 The page builder writes a hosted HTML shell plus content-hashed gzip metadata and binary records in `docs/assets/`. Deploy the whole `docs/` directory. `output/map/oneida_911_map.html` retains embedded data for opening offline; it is no longer identical to the hosted HTML. Preview the hosted page over HTTP, rather than opening `docs/index.html` from disk.
 
-The dispatch data covers 954 days: 366 in 2024, 365 in 2025, 223 in 2026. Three empty published reports remain in the source manifest; recovered reports now cover their 2025 dispatch dates. Empty reports alone do not establish zero activity.
+The dispatch data covers 955 days: 366 in 2024, 365 in 2025, 224 in 2026. Three empty published reports remain in the source manifest; recovered reports now cover their 2025 dispatch dates. Empty reports alone do not establish zero activity.
 
 ## Files
 
 | File | Contents |
 |---|---|
-| `oneida_911_records.csv` | **Main dataset.** 545,743 rows, one per agency dispatch. |
-| `raw_records.csv` | Cell text exactly as extracted (line breaks kept), 547,114 rows including superseded report versions and duplicate report copies. |
-| `extraction_log.csv` | Per-PDF row count vs. the total printed in the report. All 749 reconcile to printed totals or agency subtotals; three reports are empty. |
+| `oneida_911_records.csv` | **Main dataset.** 546,196 rows, one per agency dispatch. |
+| `raw_records.csv` | Cell text exactly as extracted (line breaks kept), 547,567 rows including superseded report versions and duplicate report copies. |
+| `extraction_log.csv` | Per-PDF row count vs. the total printed in the report. All 750 reconcile to printed totals or agency subtotals; three reports are empty. |
 | `response_type_map.csv` | Raw response type → harmonized `response_type` + `category`, with counts. |
 | `agency_map.csv` | Raw agency name → canonical `agency` + `agency_type`, with counts. |
 
@@ -71,7 +71,7 @@ The dispatch data covers 954 days: 366 in 2024, 365 in 2025, 223 in 2026. Three 
 
 - **Map points aggregate dispatches, not incidents.** The map combines matching dispatches at identical displayed coordinates and shows the original reported-location breakdown when selected. This includes a single approximate municipality point for unmatched streets. Dispatch exports preserve individual source fields; places exports contain point totals and their grouped-location breakdowns.
 - **Rows are agency dispatches, not unique emergencies.** One crash can produce 4 rows (ambulance, fire, state police, sheriff). Deduplicate on `incident_cluster_id` when you count incidents.
-- **Coverage has gaps:** 366 in 2024, 365 in 2025, 223 in 2026. Don't treat this as a continuous time series without accounting for missing and empty reports; the map coverage calendar uses distinct dispatch dates.
+- **Coverage has gaps:** 366 in 2024, 365 in 2025, 224 in 2026. Don't treat this as a continuous time series without accounting for missing and empty reports; the map coverage calendar uses distinct dispatch dates.
 - **The CAD system changed on July 15, 2025:** coarser timestamps, omitted traffic stops and premise checks, and partly different call-type wording. Full 2025 calendar coverage spans two reporting regimes. Include `report_format` as a feature or control for it.
 - Call types are what dispatch recorded at intake, not confirmed outcomes. There are no arrival or clear times, so response times can't be computed.
 - `September-24-2026` and `September-25-2026` each had a `-v2` reissue. Only the v2 rows are kept (931 v1 rows dropped).
