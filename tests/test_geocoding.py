@@ -217,7 +217,9 @@ class GeocodingRegressionTests(unittest.TestCase):
         self.assertNotEqual(county_name_key("ROUTE 49 EAST RAMP"), county_name_key("ROUTE 49 WEST RAMP"))
         self.assertNotEqual(county_name_key("ROUTE 49 EAST RAMP"), county_name_key("ROUTE 49"))
         self.assertEqual(county_name_key("ROUTE 26 / ROUTE 365 RAMP"), county_name_key("ROUTE 26 ROUTE 365 RAMP"))
-        a = self.gc.county_street("99999 N DOXTATOR AVE", "ROME INSIDE")
+        # Only cleaned names are reviewed for CAD lookup.
+        self.assertIsNone(self.gc.county_street("99999 N DOXTATOR AVE", "ROME INSIDE"))
+        a = self.gc.county_street(norm_cad("99999 N DOXTATOR AVE"), "ROME INSIDE")
         b = self.gc.county_street("N DOXTATOR AVE", "ROME INSIDE")
         self.assertTrue(a["geom"].equals(b["geom"]))
         self.assertIsNotNone(self.gc.county_street("ROUTE 26 ROUTE 365 RAMP", "ROME OUTSIDE"))
