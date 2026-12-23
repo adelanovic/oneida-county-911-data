@@ -1,6 +1,7 @@
 {
   "2026-05-01": {
     "attempts": 1,
+    "checked": "2026-12-22",
     "results": {
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/05/May%201,%202026.pdf": 404,
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/05/May-1-2026.pdf": 404
@@ -9,6 +10,7 @@
   },
   "2026-05-02": {
     "attempts": 1,
+    "checked": "2026-12-22",
     "results": {
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/05/May%202,%202026.pdf": 404,
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/05/May-2-2026.pdf": 404
@@ -17,6 +19,7 @@
   },
   "2026-05-03": {
     "attempts": 1,
+    "checked": "2026-12-22",
     "results": {
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/05/May%203,%202026.pdf": 404,
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/05/May-3-2026.pdf": 404
@@ -25,6 +28,7 @@
   },
   "2026-05-15": {
     "attempts": 1,
+    "checked": "2026-12-22",
     "results": {
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/05/May%2015,%202026.pdf": 404,
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/05/May-15-2026.pdf": 404
@@ -33,6 +37,7 @@
   },
   "2026-06-01": {
     "attempts": 1,
+    "checked": "2026-12-22",
     "results": {
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/06/June%201,%202026.pdf": 404,
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/06/June-1-2026.pdf": 404
@@ -41,14 +46,25 @@
   },
   "2026-06-02": {
     "attempts": 1,
+    "checked": "2026-12-22",
     "results": {
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/06/June%202,%202026.pdf": 404,
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/06/June-2-2026.pdf": 404
     },
     "status": "not_found"
   },
+  "2026-06-03": {
+    "attempts": 1,
+    "checked": "2026-12-22",
+    "results": {
+      "https://oneidacountyny.gov/assets/911SummaryReports/2026/06/June%203,%202026.pdf": 404,
+      "https://oneidacountyny.gov/assets/911SummaryReports/2026/06/June-3-2026.pdf": 404
+    },
+    "status": "not_found"
+  },
   "2026-06-15": {
     "attempts": 1,
+    "checked": "2026-12-22",
     "results": {
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/06/June%2015,%202026.pdf": 404,
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/06/June-15-2026.pdf": 404
@@ -57,6 +73,7 @@
   },
   "2026-07-01": {
     "attempts": 1,
+    "checked": "2026-12-22",
     "results": {
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/07/July%201,%202026.pdf": 404,
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/07/July-1-2026.pdf": 404
@@ -65,9 +82,19 @@
   },
   "2026-07-02": {
     "attempts": 1,
+    "checked": "2026-12-22",
     "results": {
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/07/July%202,%202026.pdf": 404,
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/07/July-2-2026.pdf": 404
+    },
+    "status": "not_found"
+  },
+  "2026-07-03": {
+    "attempts": 1,
+    "checked": "2026-12-22",
+    "results": {
+      "https://oneidacountyny.gov/assets/911SummaryReports/2026/07/July%203,%202026.pdf": 404,
+      "https://oneidacountyny.gov/assets/911SummaryReports/2026/07/July-3-2026.pdf": 404
     },
     "status": "not_found"
   },
@@ -80,6 +107,7 @@
   },
   "2026-11-12": {
     "attempts": 1,
+    "checked": "2026-12-22",
     "results": {
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/11/November%2012,%202026.pdf": 404,
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/11/November-12-2026.pdf": 404
@@ -88,6 +116,7 @@
   },
   "2026-11-13": {
     "attempts": 1,
+    "checked": "2026-12-22",
     "results": {
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/11/November%2013,%202026.pdf": 404,
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/11/November-13-2026.pdf": 404
@@ -96,6 +125,7 @@
   },
   "2026-11-14": {
     "attempts": 1,
+    "checked": "2026-12-22",
     "results": {
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/11/November%2014,%202026.pdf": 404,
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/11/November-14-2026.pdf": 404
@@ -115,6 +145,15 @@
     "results": {
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/12/December%202,%202026.pdf": 200,
       "https://oneidacountyny.gov/assets/911SummaryReports/2026/12/December-2-2026.pdf": 404
+    },
+    "status": "validated"
+  },
+  "2026-12-03": {
+    "attempts": 1,
+    "checked": "2026-12-22",
+    "results": {
+      "https://oneidacountyny.gov/assets/911SummaryReports/2026/12/December%203,%202026.pdf": 200,
+      "https://oneidacountyny.gov/assets/911SummaryReports/2026/12/December-3-2026.pdf": 404
     },
     "status": "validated"
   }
