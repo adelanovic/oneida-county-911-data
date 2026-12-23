@@ -639,9 +639,7 @@ h2 { letter-spacing: -.01em; font-size: 1.36rem; }
 #topics { display:flex; gap:4px 16px; flex-wrap:wrap; }
 #topics a { padding:8px 0; border-bottom:2px solid transparent; font-weight:600; color:var(--ink-2); text-decoration:none; }
 #topics a:hover, #topics [aria-current] { color:var(--dot); border-bottom-color:currentColor; }
-.app:not([data-page=report]) #patterns > .card { grid-column:1/-1; }
-.app:not([data-page=report]) #patterns { max-width:1280px; margin:auto; }
-.app:not([data-page=report]) #patterns .rank { max-width:60rem; }
+.app:not([data-page=report]) #patterns { grid-template-columns:minmax(0,1fr); }
 @media(max-width:760px) {
   #topics { font-size:.82rem; gap:0 14px; }
   #topics a { padding:10px 0; }

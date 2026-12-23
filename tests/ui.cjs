@@ -238,6 +238,22 @@ async function main() {
     assert(mapSummary.bar>0 && mapSummary.bar<=100 && Math.abs(mapSummary.bar-mapSummary.share)<.051);
     assert(mapSummary.size>=30 && mapSummary.rank==='100%');
     await screenshot('desktop');
+    for (const page of ['communities','trends','replay','about','overview']) {
+      await evaluate(`document.querySelector('.section-nav a[href="#${page}"]').click()`);
+      for (let i=0; i<30 && await evaluate(`document.querySelector('.app').dataset.page !== '${page}'`); i++) await delay(50);
+      assert.equal(await evaluate(`document.querySelector('.app').dataset.page`),page);
+      if (page === 'overview') continue;
+      assert(await evaluate(`(()=>{
+        const top=document.querySelector('#map-filters').getBoundingClientRect();
+        const cards=[...document.querySelectorAll('#patterns > .card')].filter(e=>e.offsetWidth);
+        return top.width>0 && cards.length>0 && cards.every(card=>{
+          const rect=card.getBoundingClientRect();
+          return Math.abs(rect.left-top.left)<1 && Math.abs(rect.right-top.right)<1;
+        });
+      })()`),page+' panels must line up with filters on desktop');
+    }
+    console.log('PASS: desktop panels align with filters across all main pages');
+    await navigate();
     assert(await evaluate(`document.querySelector('#span').textContent.includes('missing days')`));
     await send('Emulation.setDeviceMetricsOverride',{width:320,height:844,deviceScaleFactor:1,mobile:true});
     assert(await evaluate(`document.querySelector('#map-filters').offsetHeight===0`));
