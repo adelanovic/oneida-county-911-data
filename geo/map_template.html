@@ -286,12 +286,32 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 .trend-box { position: relative; min-width: 0; }
 .trend-box svg { display: block; width: 100%; height: 240px; overflow: visible; }
 .trend-box text { font: 11px var(--f-body); fill: var(--muted); }
-.trend-box .grid { stroke: var(--line); stroke-width: 1; }
-.trend-box .raw { fill: none; stroke: var(--q2); stroke-width: 1.25; }
-.trend-box .avg { fill: none; stroke: var(--trend-avg); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
-.trend-year { display: grid; gap: 6px; margin-bottom: 16px; }
-.trend-year h3 { margin: 0; font-size: .95rem; }
-.trend-detail { min-height: 1.5em; font-size: .84rem; color: var(--ink-2); }
+.trend-box .grid { stroke:var(--line); stroke-dasharray:3 5; }
+.trend-box .raw { fill:none; stroke:var(--bar); stroke-width:1.2; stroke-linejoin:round; }
+.trend-box .avg { fill:none; stroke:var(--trend-avg); stroke-width:2.6; stroke-linejoin:round; stroke-linecap:round; }
+.trend-year { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; padding:20px 0 6px; border-top:1px solid var(--line); }
+.trend-year + .trend-year { margin-top:20px; }
+.trend-head { display:grid; grid-template-columns:1fr auto auto auto; align-items:center; gap:12px clamp(18px,4vw,80px); font-variant-numeric:tabular-nums; }
+.trend-head h3 { margin:0; font:700 2rem/1.1 var(--f-display); }
+.trend-head small { display:block; color:var(--ink-2); font:500 .8rem/1.45 var(--f-body); }
+.trend-head b { font:600 1.55rem/1.2 var(--f-display); }
+.trend-peak { padding:8px 16px; text-align:left; border:1px solid transparent; border-radius:10px; color:var(--dot); background:var(--dot-soft); cursor:pointer; }
+.trend-peak:hover,.trend-peak[aria-pressed=true] { border-color:currentColor; }
+.trend-detail { padding:10px 14px; border-radius:8px; background:var(--bg); color:var(--ink-2); font-size:.85rem; font-variant-numeric:tabular-nums; }
+.trend-box .weather-events:empty { display:none; }
+.trend-box .gaplab { font-size:11px; font-weight:600; }
+.trend-box .probe { fill:var(--trend-avg); stroke:var(--panel); stroke-width:2; }
+#trend-section .legend-line { gap:8px 20px; }
+#trend-section i.raw { border-color:var(--bar); }
+#trend-section i.gap-key { height:10px; border:0; background:repeating-linear-gradient(135deg,var(--line) 0 2px,transparent 2px 5px); }
+#trend-section [data-report-warning] { max-width:none; }
+@media(max-width:650px) {
+  .trend-head { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .trend-head h3 { font-size:1.65rem; }
+  .trend-head b { font-size:1.25rem; }
+  .trend-peak { padding:7px; }
+  .trend-head small { font-size:.74rem; }
+}
 .date-pair { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:6px; min-width:0; max-width:100%; }
 .date-pair select { min-width:0; width:100%; height:44px; }
 .date-pair .btn { height:44px; padding:0; justify-content:center; color:var(--dot); }
@@ -310,7 +330,7 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 .chart-picker select, .chart-picker button, .chart-picker input { min-height: 44px; }
 .trend-box .dotday { fill: var(--q4); }
 .trend-box .gap { stroke: var(--muted); stroke-dasharray: 3 3; stroke-width: 1; }
-.trend-box .gaplab { font-size: 10px; }
+
 .trend-box .spike circle { fill: var(--panel); stroke: var(--ink); stroke-width: 1.5; }
 .trend-box .spike text { fill: var(--ink); font-weight: 600; }
 .trend-box .hair { stroke: var(--ink-2); stroke-width: 1; }
@@ -902,12 +922,12 @@ header { justify-content:space-between; }
     </div>
     <div class="chart card wide" id="trend-section">
       <div class="chart-head">
-        <h2>Daily trend</h2>
-        <p>Dispatches by report date, with a 7-day average and a separate chart for each selected year. Missing days break the line. Place, responder, call type, month, weekday and hour filters apply; the selected date is highlighted. The newer system (from July 15, 2025) omits traffic stops and premise checks. Tap a date to filter; use arrow keys to explore and Enter to select.</p>
+        <h2>Daily activity</h2>
+        <p>Explore a date with the arrow keys or pointer. Select a day to filter the map. Each year has its own scale.</p>
       </div>
-      <div class="trend-box" id="trend"></div>
-      <div class="legend-line"><span><i class="raw"></i>Each report day</span><span id="avg-key"><i></i>7-day average</span><span id="spike-key">○ Unusual spikes</span></div>
       <div class="insight" id="trend-insight"></div>
+      <div class="legend-line"><span><i class="raw"></i>Daily dispatches</span><span id="avg-key"><i></i>7-day average</span><span id="spike-key">○ Unusual spikes</span><span id="trend-gap-key"><i class="gap-key"></i>Missing reports</span></div>
+      <div class="trend-box" id="trend"></div>
       <p class="note-sm" data-report-warning>Reports from July 15, 2025 omit traffic stops and premise checks.</p>
     </div>
     <!-- Seasons temporarily disabled; retain markup for later.
@@ -1782,6 +1802,7 @@ header { justify-content:space-between; }
     const focusedYear = box.contains(document.activeElement) ? document.activeElement.dataset.year : null;
     const pad = { l: 44, r: 16, t: 24, b: 30 }, iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
     trendCharts.clear();
+    let hasGaps = false;
     let html = "";
     const visible = D.dates.map((iso, d) => d).filter(d => yearOK(d) && monthOK(d) && dowOK(d));
     D.years.forEach((year, yi) => {
@@ -1797,12 +1818,30 @@ header { justify-content:space-between; }
         samples.push(count);
         return sum / count;
       });
-      const ymax = Math.max(1, ...vals) * 1.08, y = v => pad.t + ih * (1 - v / ymax);
-      let svg = "";
-      const tickCount = Math.min(4, Math.max(1, Math.ceil(ymax / 1.08)));
+      const peak = Math.max(...vals), peakIndex = vals.indexOf(peak);
+      const total = vals.reduce((a,b) => a+b, 0);
+      const step = Math.max(1, 10 ** Math.floor(Math.log10(Math.max(1,peak)/4)));
+      const tick = Math.ceil(Math.max(1,peak)/4/step)*step;
+      const tickCount = Math.max(1, Math.ceil(peak/tick));
+      const y = v => pad.t + ih * (1 - v / (tickCount*tick));
+      let svg = `<defs>
+        <linearGradient id="wash-${year}" x2="0" y2="1"><stop stop-color="var(--bar)" stop-opacity=".32"/><stop offset="1" stop-color="var(--bar)" stop-opacity=".025"/></linearGradient>
+        <pattern id="missing-${year}" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M0 7L7 0" stroke="var(--line)"/></pattern>
+      </defs>`;
+      const gaps = [];
+      if (st.dow < 0) ids.forEach((d,j) => {
+        if (!j) return;
+        const days = dayNum[d]-dayNum[ids[j-1]]-1;
+        if (!days) return;
+        hasGaps = true;
+        const unit = iw/(last-first), left = x(j-1)+unit/2, width = days*unit;
+        gaps.push({left, width, days});
+        svg += `<rect class="missing-days" x="${left}" width="${width}" y="${pad.t}" height="${ih}" fill="url(#missing-${year})"/>`;
+        if (width > 100 && days > 1) svg += `<text class="gaplab" x="${left+width/2}" y="${pad.t-8}" text-anchor="middle">${days} missing days</text>`;
+      });
       for (let k = 0; k <= tickCount; k++) {
-        const v = ymax / 1.08 * k / tickCount;
-        svg += `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${fmt1(v)}</text>`;
+        const v = tick*k;
+        svg += `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`;
       }
       let start = 0;
       for (let end = 1; end <= ids.length; end++) {
@@ -1810,6 +1849,7 @@ header { justify-content:space-between; }
         if (end - start > 1) {
           for (const [cls, values] of [["raw", vals], ["avg", avg]]) {
             const path = values.slice(start, end).map((v, k) => `${k ? 'L' : 'M'}${x(start + k).toFixed(1)},${y(v).toFixed(1)}`).join("");
+            if (cls === "raw") svg += `<path fill="url(#wash-${year})" d="${path}L${x(end-1)},${y(0)}H${x(start)}Z"/>`;
             svg += `<path class="${cls}" d="${path}"/>`;
           }
         } else svg += `<circle class="dotday" cx="${x(start)}" cy="${y(vals[start])}" r="3"/>`;
@@ -1833,16 +1873,25 @@ header { justify-content:space-between; }
       ids.forEach((d, j) => { if (weatherByDate.has(D.dates[d])) svg += `<circle class="weather-dot" cx="${x(j)}" cy="${y(vals[j])}" r="4"/>`; });
       if (selectedIndex >= 0) svg += `<circle class="sel" cx="${x(selectedIndex)}" cy="${y(vals[selectedIndex])}" r="5"/>`;
       svg += `<line class="hair" x1="0" x2="0" y1="${pad.t}" y2="${pad.t + ih}" visibility="hidden"/>`;
-      const previousIndex = trendCursor.get(year) ?? 0;
+      svg += '<circle class="probe" r="5" visibility="hidden"/>';
+      const previousIndex = selectedIndex >= 0 ? selectedIndex : trendCursor.get(year) ?? 0;
       const cursor = Math.min(previousIndex, ids.length - 1);
       trendCursor.set(year, cursor);
-      trendCharts.set(year, { ids, vals, avg, samples, x, W });
-      html += `<div class="trend-year"><h3>${year} · ${ids.length} matching report days</h3><svg data-year="${year}" viewBox="0 0 ${W} ${H}" tabindex="0" role="group" aria-label="${year} dispatch trend. Arrow keys explore report dates; Enter filters by date." aria-describedby="trend-detail-${year}">${svg}</svg><div class="trend-detail" id="trend-detail-${year}">${trendDescription(year, cursor)}</div><div class="weather-events" aria-label="${year} documented weather events">${weatherButtons(ids)}</div></div>`;
+      trendCharts.set(year, { ids, vals, avg, samples, x, y, gaps, W });
+      const peakDate = D.dates[ids[peakIndex]];
+      const peakLabel = MON[+peakDate.slice(5,7)-1] + " " + +peakDate.slice(8);
+      html += `<div class="trend-year"><div class="trend-head">
+        <div><h3>${year}</h3><small>${fmt(ids.length)} report days</small></div>
+        <div><small>Dispatches</small><b>${fmt(total)}</b></div>
+        <div><small>Per report day</small><b>${fmt1(total/ids.length)}</b></div>
+        ${peak ? `<button type="button" class="trend-peak" data-peak="${ids[peakIndex]}" aria-pressed="${selectedIndex===peakIndex}" aria-label="Filter to busiest day, ${peakLabel} ${year}, ${fmt(peak)} dispatches"><small>Busiest day ↗</small><b>${peakLabel} · ${fmt(peak)}</b></button>` : ""}
+      </div><svg data-year="${year}" viewBox="0 0 ${W} ${H}" tabindex="0" role="group" aria-label="${year} dispatch trend. Arrow keys explore report dates; Enter filters by date." aria-describedby="trend-detail-${year}">${svg}</svg><div class="trend-detail" id="trend-detail-${year}">${trendDescription(year, cursor)}</div><div class="weather-events" aria-label="${year} documented weather events">${weatherButtons(ids)}</div></div>`;
     });
     box.innerHTML = html || '<p class="so-note">No report days match these filters.</p>';
     if (focusedYear) box.querySelector(`[data-year="${focusedYear}"]`)?.focus({ preventScroll: true });
     const total = visible.reduce((sum, d) => sum + dateN[d], 0);
     const singleWeekday = st.dow >= 0;
+    $("trend-gap-key").hidden = !hasGaps;
     $("avg-key").hidden = $("spike-key").hidden = singleWeekday;
     $("trend-insight").textContent = total ? `${fmt(total)} dispatches across ${fmt(visible.length)} matching report days. ${singleWeekday ? "One weekday selected. Each point shows that day alone." : "Averages use available days within three days either side."}` : visible.length ? "No matching dispatches on covered days." : "No reports for this period.";
   }
@@ -1857,19 +1906,42 @@ header { justify-content:space-between; }
     const year = +svg.dataset.year, chart = trendCharts.get(year); if (!chart) return;
     j = Math.max(0, Math.min(chart.ids.length - 1, j)); trendCursor.set(year, j);
     const hair = svg.querySelector(".hair"); hair.setAttribute("x1", chart.x(j)); hair.setAttribute("x2", chart.x(j)); hair.setAttribute("visibility", "visible");
+    const probe = svg.querySelector(".probe");
+    probe.setAttribute("cx",chart.x(j)); probe.setAttribute("cy",chart.y(chart.vals[j])); probe.setAttribute("visibility","visible");
     const detail = $("trend-detail-" + year); detail.setAttribute("aria-live", "polite"); detail.textContent = trendDescription(year, j);
   }
   function trendAtPointer(e, svg) {
     const chart = trendCharts.get(+svg.dataset.year), rect = svg.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width * chart.W;
+    const gap = chart.gaps.find(g => px > g.left && px < g.left + g.width);
+    if (gap) {
+      for (const marker of svg.querySelectorAll(".probe,.hair")) marker.setAttribute("visibility","hidden");
+      $("trend-detail-" + svg.dataset.year).textContent = `${gap.days} missing report ${gap.days === 1 ? "day" : "days"}. Dispatch counts are unknown for this period.`;
+      return -1;
+    }
     let best = 0; chart.ids.forEach((d, j) => { if (Math.abs(chart.x(j) - px) < Math.abs(chart.x(best) - px)) best = j; });
     return best;
   }
   function chooseTrend(svg, j) {
     const d = trendCharts.get(+svg.dataset.year).ids[j]; st.date = st.date === d ? -1 : d; update();
   }
-  $("trend").addEventListener("pointermove", e => { const svg = e.target.closest("svg[data-year]"); if (svg) exploreTrend(svg, trendAtPointer(e, svg)); });
-  $("trend").addEventListener("click", e => { const svg = e.target.closest("svg[data-year]"); if (svg) { const j = trendAtPointer(e, svg); exploreTrend(svg, j); chooseTrend(svg, j); } });
+  $("trend").addEventListener("pointermove", e => { const svg = e.target.closest("svg[data-year]"); if (svg) { const j = trendAtPointer(e, svg); if (j >= 0) exploreTrend(svg, j); } });
+  $("trend").addEventListener("click", e => {
+    const peak = e.target.closest("[data-peak]");
+    if (peak) {
+      const d = +peak.dataset.peak;
+      st.date = st.date === d ? -1 : d;
+      update();
+      $("trend").querySelector(`[data-peak="${d}"]`)?.focus({preventScroll:true});
+      return;
+    }
+    const svg = e.target.closest("svg[data-year]");
+    if (!svg) return;
+    const j = trendAtPointer(e, svg);
+    if (j < 0) return;
+    exploreTrend(svg, j);
+    chooseTrend(svg, j);
+  });
   $("trend").addEventListener("focusin", e => { const svg = e.target.closest("svg[data-year]"); if (svg) exploreTrend(svg, trendCursor.get(+svg.dataset.year) || 0); });
   $("trend").addEventListener("keydown", e => {
     const svg = e.target.closest("svg[data-year]"); if (!svg) return;

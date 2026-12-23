@@ -338,6 +338,20 @@ async function main() {
     assert(await evaluate(`document.querySelector('#avg-key').hidden && !document.querySelector('#trend-detail-2026').innerText.includes('average')`));
     await navigate(pageUrl);
     assert(await evaluate(`document.querySelector('#trend-detail-2024').innerText.includes('4 of 7 days')`));
+    const peakCheck = await evaluate(`(()=>{
+      const d=window.oneidaData, counts=new Array(d.dates.length).fill(0);
+      for(const day of d.records.d) counts[day]++;
+      const peak=document.querySelector('.trend-peak');
+      const expected=counts.indexOf(Math.max(...counts.slice(0,d.yearDays[0])));
+      peak.click();
+      const selected=new URL(location.href).searchParams.get('date');
+      document.querySelector('.trend-peak').click();
+      return selected===d.dates[expected] && !new URL(location.href).searchParams.has('date')
+        && document.querySelectorAll('.trend-head').length===d.years.length
+        && document.querySelectorAll('#trend .missing-days').length>0;
+    })()`);
+    assert(peakCheck,'Trend peak filters and clears the busiest day and gaps are marked');
+    await navigate(pageUrl);
     console.log('PASS: audit examples match source counts, filter scope and partial windows');
 
     await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
