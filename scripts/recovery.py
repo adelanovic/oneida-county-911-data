@@ -1,6 +1,6 @@
 """Small, resumable batches for the county archive across calendar years."""
 import csv
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 import json
 from pathlib import Path
 import sys
@@ -77,9 +77,7 @@ def recover(covered, ledger, fetch=daily.fetch, pause=time.sleep, today=None):
 
 def main():
     ledger = json.loads(LEDGER.read_text()) if LEDGER.exists() else {}
-    with (daily.ROOT / "output/raw_records.csv").open(encoding="utf8", newline="") as f:
-        dates = {row["datetime"].split()[0] for row in csv.DictReader(f)}
-    covered = {datetime.strptime(d, "%m/%d/%Y").date().isoformat() for d in dates}
+    covered = daily.covered_dates()
     found = recover(covered, ledger)
     if found:
         def download(url):

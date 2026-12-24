@@ -47,10 +47,7 @@ def main():
     args = parser.parse_args()
     if not 0 <= (args.end - args.start).days <= 92:
         parser.error("Choose up to 93 days in chronological order")
-    from datetime import datetime
-    with (daily.ROOT / "output/raw_records.csv").open(encoding="utf8", newline="") as f:
-        dates = {row["datetime"].split()[0] for row in csv.DictReader(f)}
-    days = {datetime.strptime(d, "%m/%d/%Y").date().isoformat() for d in dates}
+    days = daily.covered_dates()
     found = {}
     day = args.start
     while day <= args.end:

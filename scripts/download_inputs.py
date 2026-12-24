@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CENSUS = "https://www2.census.gov"
+FIXTURE = "3067152492444976115_Oneida-County-web-daily-blotter_867.pdf"
 LAYERS = {
     "ROADS": "tl_2024_36065_roads",
     "ADDRFEAT": "tl_2024_36065_addrfeat",
@@ -46,8 +47,13 @@ def download(url, target, sha256=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--only", choices=["pdfs", "census", "all"], default="all")
+    parser.add_argument("--only", choices=["pdfs", "fixture", "census", "all"], default="all")
     args = parser.parse_args()
+    if args.only == "fixture":
+        # The extraction test needs one public report, checked against the manifest like any other.
+        with (ROOT / "sources/report_manifest.csv").open(encoding="utf-8", newline="") as f:
+            row = next(r for r in csv.DictReader(f) if r["file"].endswith("/" + FIXTURE))
+        download(row["source_url"], ROOT / "Oneida_County_911_Reports" / row["file"], row["sha256"])
     if args.only in ("pdfs", "all"):
         manifest = ROOT / "sources" / "report_manifest.csv"
         data = ROOT / "Oneida_County_911_Reports"

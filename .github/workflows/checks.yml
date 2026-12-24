@@ -28,6 +28,6 @@ jobs:
           node tests/network.cjs
           node tests/security.cjs
           test -z "$(git ls-files -- docs)"
-          for suite in watchdog recovery daily publication yearly_assets storage location_assignment snapshot report_overlap; do
+          for suite in watchdog recovery daily extraction publication yearly_assets storage location_assignment snapshot report_overlap; do
             python -I -B -m unittest discover -s tests -p "test_${suite}.py"
           done

@@ -137,11 +137,12 @@ Push and pull request checks use disposable fixtures without the archive key. Bo
 Year filters and coverage summaries expand when the first validated dispatch of a new year is published.
 The manual october-november mode covers October 1 through November 4, 2026.
 
-The archive folder contains authenticated encrypted data. The first segment
-holds the historical extraction, reference files and one public test fixture.
-Later segments contain new extracted rows and log entries. The ARCHIVE_KEY
-Actions secret is required for cloud restoration. Original county-supplied
-PDFs remain outside Git. Protect write access to main and the workflow.
+The archive folder contains authenticated encrypted data. PDFs are downloaded and
+parsed in a job without the archive key, and new rows travel to the archive job
+encrypted. A report with an unusual volume or missing hours stops for review. If a run
+saves data but cannot publish it, the next scheduled run finishes the job. Original
+county-supplied PDFs remain outside Git. [ARCHIVE.md](ARCHIVE.md) covers failed runs,
+restore tests and key replacement.
 
 ## Missed runs
 

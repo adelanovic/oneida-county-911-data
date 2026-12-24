@@ -10,64 +10,167 @@ on:
         type: choice
         options: [daily, october-november, recovery, verify, refresh, redeploy]
         default: daily
+      reviewed_dates:
+        description: Dates (YYYY-MM-DD) whose unusual volume or missing hours you checked against the county PDF
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
   group: oneida-publication
   cancel-in-progress: false
+env:
+  MODE: ${{ github.event.schedule == '49 19 * * *' && 'recovery' || inputs.mode || 'daily' }}
+
+# Trust boundaries (details in ARCHIVE.md):
+#   prepare, build  hold the archive key and never receive a PDF
+#   collect         downloads and parses PDFs without any secret
+#   assemble        can write to the repository but installs no packages and has no key
+#   publish         can deploy Pages and nothing else
 jobs:
-  build:
-    environment: oneida-archive
+  prepare:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
+    timeout-minutes: 15
+    environment:
+      name: oneida-archive
+      deployment: false
     outputs:
-      package: ${{ steps.pack.outputs.mode }}
-      map_hash: ${{ steps.pack.outputs.map_hash }}
-      publish: ${{ steps.check.outputs.publish }}
+      base: ${{ steps.base.outputs.commit }}
+      covered: ${{ steps.context.outputs.covered }}
+      transfer_key: ${{ steps.context.outputs.transfer_key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
+          persist-credentials: false
+      - name: Use the current main branch
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I -B scripts/release.py base
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install locked dependencies
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.lock
+      - name: Authenticate and restore the archive
+        env:
+          ARCHIVE_KEY: ${{ secrets.ARCHIVE_KEY }}
+        run: python -I -B scripts/snapshot.py restore
+      - name: Include reviewed county records
+        if: env.MODE == 'october-november' && hashFiles('archive/county-update.bin') != ''
+        env:
+          SUPPLEMENT_KEY: ${{ secrets.SUPPLEMENT_KEY }}
+        run: python -I -B scripts/import_county.py
+      - name: Share covered dates and a public transfer key
+        id: context
+        env:
+          ARCHIVE_KEY: ${{ secrets.ARCHIVE_KEY }}
+        run: python -I -B scripts/pipeline.py context
+
+  collect:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      republish: ${{ steps.live.outputs.republish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.base }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Install locked dependencies
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.lock
+      - name: Test the parser
+        run: |
+          if [[ "$MODE" == verify ]]; then
+            python -I -B scripts/download_inputs.py --only fixture ||
+              echo '::warning::Public test report unavailable. Only the generated report was tested.'
+          fi
+          python -I -B -m unittest discover -s tests -p 'test_daily.py'
+          python -I -B -m unittest discover -s tests -p 'test_extraction.py'
+      - name: Check public reports
+        env:
+          ONEIDA_COVERED: ${{ needs.prepare.outputs.covered }}
+          ONEIDA_TRANSFER: ${{ runner.temp }}/reports
+          ONEIDA_TRANSFER_KEY: ${{ needs.prepare.outputs.transfer_key }}
+        run: |
+          case "$MODE" in
+            daily) python -I -B scripts/daily.py ;;
+            recovery) python -I -B scripts/recovery.py ;;
+            october-november) python -I -B scripts/backfill.py 2026-10-01 2026-11-04 --apply ;;
+            verify|refresh|redeploy) echo 'This mode does not check for new reports.' ;;
+            *) echo '::error::Unknown mode'; exit 1 ;;
+          esac
+          python -I -B scripts/transfer.py "$ONEIDA_TRANSFER"
+      - name: Check for an unfinished publication
+        id: live
+        if: env.MODE != 'verify'
+        run: python -I -B scripts/release.py live
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          node-version: '24'
-      - run: python -m pip install -r requirements.txt cryptography==51.0.1
-      - name: Restore verified inputs
+          name: sealed-reports
+          path: ${{ runner.temp }}/reports
+          if-no-files-found: error
+          retention-days: 1
+
+  build:
+    needs: [prepare, collect]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: oneida-archive
+      deployment: false
+    outputs:
+      package: ${{ steps.merge.outputs.package }}
+      segment: ${{ steps.merge.outputs.segment }}
+      publish: ${{ steps.merge.outputs.publish }}
+      map_hash: ${{ steps.pack.outputs.map_hash }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.base }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install locked dependencies
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.lock
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sealed-reports
+          path: ${{ runner.temp }}/reports
+          digest-mismatch: error
+      - name: Authenticate and restore the archive
         env:
           ARCHIVE_KEY: ${{ secrets.ARCHIVE_KEY }}
         run: python -I -B scripts/snapshot.py restore
       - name: Import reviewed county records
-        if: inputs.mode == 'october-november' && hashFiles('archive/county-update.bin') != ''
+        if: env.MODE == 'october-november' && hashFiles('archive/county-update.bin') != ''
         env:
           SUPPLEMENT_KEY: ${{ secrets.SUPPLEMENT_KEY }}
         run: python -I -B scripts/import_county.py
-      - name: Check public reports
-        id: check
+      # The last step with the key. Rebuild tools, Docker and the browser start afterwards.
+      - name: Validate new rows, encrypt them and read the archive back
+        id: merge
         env:
-          ONEIDA_RESTORED: '1'
-          MODE: ${{ github.event.schedule == '49 19 * * *' && 'recovery' || inputs.mode }}
-        run: |
-          case "$MODE" in
-            october-november) python -I -B scripts/backfill.py 2026-10-01 2026-11-04 --apply ;;
-            recovery) python -I -B scripts/recovery.py ;;
-            redeploy|refresh) echo 'publish=true' >> "$GITHUB_OUTPUT" ;;
-            verify) echo 'verify=true' >> "$GITHUB_OUTPUT" ;;
-            *) python -I -B scripts/daily.py ;;
-          esac
-          if [[ -n "$(git status --porcelain -- sources/recovery.json)" ]]; then
-            echo 'ledger=true' >> "$GITHUB_OUTPUT"
-          fi
-          if ! git diff --quiet -- sources/report_manifest.csv; then
-            echo 'publish=true' >> "$GITHUB_OUTPUT"
-          fi
+          ARCHIVE_KEY: ${{ secrets.ARCHIVE_KEY }}
+          REPUBLISH: ${{ needs.collect.outputs.republish }}
+          REVIEWED_DATES: ${{ inputs.reviewed_dates }}
+        run: python -I -B scripts/pipeline.py merge "$RUNNER_TEMP/reports"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.merge.outputs.rebuild == 'true'
+        with:
+          node-version: '24'
       - name: Rebuild and test
-        if: steps.check.outputs.publish == 'true' || steps.check.outputs.verify == 'true'
+        if: steps.merge.outputs.rebuild == 'true'
         run: |
           python -I -B build_dataset.py > "$RUNNER_TEMP/build.log"
           python -I -B geo/geocode.py
@@ -79,39 +182,27 @@ jobs:
           python -I -B -m unittest discover -s tests
           node tests/data_loader.cjs
           node tests/network.cjs geo/map_data.json
+          node tests/security.cjs
           BROWSER_PATH="$(which google-chrome)" node tests/ui.cjs
-      - name: Encrypt new rows
-        if: steps.check.outputs.publish == 'true' && inputs.mode != 'refresh' && inputs.mode != 'redeploy'
-        env:
-          ARCHIVE_KEY: ${{ secrets.ARCHIVE_KEY }}
-        run: python -I -B scripts/snapshot.py append
       - name: Report storage usage
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           size=$(gh api "repos/$GITHUB_REPOSITORY" --jq .size) || echo "::warning::Repository size unavailable"
           python -I -B scripts/storage.py "$size"
-      - name: Prepare allowlisted data
+      - name: Prepare allowlisted public data
         id: pack
+        if: steps.merge.outputs.package != ''
         env:
-          PUBLISH: ${{ steps.check.outputs.publish }}
-          LEDGER: ${{ steps.check.outputs.ledger }}
-          MODE: ${{ inputs.mode }}
+          PACKAGE: ${{ steps.merge.outputs.package }}
         run: |
-          if [[ "$MODE" == verify ]]; then mode=verify
-          elif [[ "$PUBLISH" == true && ( "$MODE" == refresh || "$MODE" == redeploy ) ]]; then mode=refresh
-          elif [[ "$PUBLISH" == true ]]; then mode=append
-          elif [[ "$LEDGER" == true ]]; then mode=ledger
-          else exit 0
-          fi
-          python -I -B scripts/publication.py pack "$mode" "$RUNNER_TEMP/data"
-          if [[ "$mode" != ledger ]]; then
+          python -I -B scripts/publication.py pack "$PACKAGE" "$RUNNER_TEMP/data"
+          if [[ "$PACKAGE" != ledger ]]; then
             python -I -B scripts/publication.py pages
             echo "map_hash=$(sha256sum docs/index.html output/map/oneida_911_map.html | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           fi
-          echo "mode=$mode" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.pack.outputs.mode != ''
+        if: steps.merge.outputs.package != ''
         with:
           name: validated-data
           path: ${{ runner.temp }}/data
@@ -119,78 +210,80 @@ jobs:
           retention-days: 1
 
   assemble:
-    needs: build
-    if: needs.build.outputs.package != '' || needs.build.outputs.publish == 'true'
+    needs: [prepare, build]
+    if: needs.build.outputs.package != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: write
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+    env:
+      PACKAGE: ${{ needs.build.outputs.package }}
+      SEGMENT: ${{ needs.build.outputs.segment }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.prepare.outputs.base }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.build.outputs.package != ''
         with:
           name: validated-data
           path: ${{ runner.temp }}/data
           digest-mismatch: error
+      - name: Validate the transfer against the checkout
+        run: python -I -B scripts/publication.py apply "$PACKAGE" "$RUNNER_TEMP/data"
       - name: Reconstruct from trusted template and compare with tested pages
-        if: needs.build.outputs.package != ''
+        if: env.PACKAGE != 'ledger'
         env:
-          PACKAGE: ${{ needs.build.outputs.package }}
           MAP_HASH: ${{ needs.build.outputs.map_hash }}
         run: |
-          python -I -B scripts/publication.py apply "$PACKAGE" "$RUNNER_TEMP/data"
-          if [[ "$PACKAGE" != ledger ]]; then
-            python -I -B geo/make_map_page.py geo/vendor/leaflet-1.9.4.css
-            test "$(sha256sum docs/index.html output/map/oneida_911_map.html | sha256sum | cut -d' ' -f1)" = "$MAP_HASH"
-          fi
-      - name: Validate Pages paths and asset hashes
-        if: needs.build.outputs.package != 'ledger'
-        run: python -I -B scripts/publication.py pages
-      - name: Commit validated update
-        if: needs.build.outputs.package != '' && inputs.mode != 'verify'
+          python -I -B geo/make_map_page.py geo/vendor/leaflet-1.9.4.css
+          test "$(sha256sum docs/index.html output/map/oneida_911_map.html | sha256sum | cut -d' ' -f1)" = "$MAP_HASH"
+          python -I -B scripts/publication.py version
+          python -I -B scripts/publication.py pages
+      - name: Commit validated update to the tested main and read it back
+        id: commit
+        if: env.PACKAGE != 'verify'
         env:
           GH_TOKEN: ${{ github.token }}
-          MODE: ${{ inputs.mode }}
-        run: |
-          if [[ -f archive/county-update.bin && "$MODE" == "october-november" ]]; then
-            git rm archive/county-update.bin
-          fi
-          git add archive/*.enc README.md sources/report_manifest.csv sources/recovery.json
-          git add -u -- output/README.md
-          if git diff --cached --quiet; then exit 0; fi
-          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Refresh validated Oneida dispatch map"
-          git -c 'credential.helper=!gh auth git-credential' push origin HEAD:main
-      - name: Update the standalone offline download
+        run: python -I -B scripts/release.py commit
+      - name: Update the standalone offline download and read it back
         if: needs.build.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          file=output/map/oneida_911_map.html
-          if gh release view offline >/dev/null 2>&1; then
-            gh release upload offline "$file" --clobber
-          else
-            gh release create offline "$file" --target "$(git rev-parse HEAD)" --title "Oneida 911 offline map" --notes "Download the HTML file and open it locally. The attachment is replaced after each validated map rebuild."
-          fi
+          COMMIT: ${{ steps.commit.outputs.commit }}
+        run: python -I -B scripts/release.py offline
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: needs.build.outputs.publish == 'true'
         with:
           path: docs
+
   publish:
     needs: [build, assemble]
     if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      - name: Confirm main is still the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.assemble.outputs.commit }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ -z "$COMMIT" || "$current" != "$COMMIT" ]]; then
+            echo '::error::main changed after this build. Start a new run with mode redeploy.'
+            exit 1
+          fi
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deploy

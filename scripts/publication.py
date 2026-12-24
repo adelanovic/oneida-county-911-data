@@ -1,6 +1,8 @@
 """Transfer only approved data between jobs. Never transfer executable map HTML."""
+import csv
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -8,8 +10,14 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import intake
+
 MAP = "geo/map_data.json"
-FILES = {"README.md", "output/README.md", "sources/report_manifest.csv", MAP}
+MANIFEST = "sources/report_manifest.csv"
+READMES = {"README.md", "output/README.md"}
+FILES = {*READMES, MANIFEST, MAP}
+VERSION = "version.json"
 LEDGER = "sources/recovery.json"
 SCHEMA = set("dateReportFormats weatherEvents types years yearDays agencyTypes locations "
              "dates agencies streets sources reportedCoordinates reportedCities agencyKind "
@@ -45,7 +53,43 @@ def expected(root, mode):
     return names
 
 
-def transfer(root, folder, mode, pack):
+def prose(data):
+    """Reduce a README to its wording. Builds may change only counts and the list of years."""
+    text = re.sub(r"[0-9]+(?:,[0-9]{3})*", "#", "\n".join(data.decode("utf8").splitlines()))
+    return re.sub(r"# in #(?:, # in #)*", "#", text)
+
+
+def dispatches(data):
+    return int(re.search(r"([0-9,]+) dispatches across", data.decode("utf8"))[1].replace(",", ""))
+
+
+def check_update(root, folder, mode, segment):
+    """Compare a transfer with the checkout it will replace."""
+    def pair(name):
+        return regular(root, name).read_bytes(), regular(folder, name).read_bytes()
+
+    before, after = pair(MANIFEST) if mode != "ledger" else [regular(root, MANIFEST).read_bytes()] * 2
+    intake.check_manifest(before, after, mode == "append")
+    published = {row["report_date"] for row in csv.DictReader(after.decode("utf8").splitlines())}
+    intake.check_ledger(*map(json.loads, pair(LEDGER)), published)
+    if mode == "ledger":
+        return
+    for name in READMES:
+        old, new = pair(name)
+        if prose(old) != prose(new):
+            raise ValueError("Unexpected wording change: " + name)
+    old, new = map(dispatches, pair("README.md"))
+    if new != json.loads(regular(folder, MAP).read_bytes())["total"] or (mode == "append" and new <= old):
+        raise ValueError("Dispatch total does not match the update")
+    for name in expected(root, mode) - FILES - {LEDGER}:
+        if (root / name).exists():
+            raise ValueError("Archive is append only")
+        data = regular(folder, name).read_bytes()
+        if not 28 < len(data) <= 50_000_000 or hashlib.sha256(data).hexdigest() != segment:
+            raise ValueError("Archive segment differs from the verified one")
+
+
+def transfer(root, folder, mode, pack, segment=""):
     names = expected(root, mode)
     if pack:
         folder.mkdir()
@@ -57,17 +101,25 @@ def transfer(root, folder, mode, pack):
         raise ValueError("Unexpected or missing transfer files")
     for name in names:
         path = regular(folder, name)
+        if path.stat().st_size > 100_000_000:
+            raise ValueError("Oversized transfer file: " + name)
         if name == MAP:
             data = json.loads(path.read_bytes())
             if set(data) != SCHEMA or type(data["total"]) is not int or data["total"] <= 0:
                 raise ValueError("Unexpected map schema")
         if name == LEDGER and not isinstance(json.loads(path.read_bytes()), dict):
             raise ValueError("Invalid recovery ledger")
-        if not pack and name.endswith(".enc") and (root / name).exists():
-            raise ValueError("Archive is append only")
     if not pack:
+        check_update(root, folder, mode, segment)
         for name in names:
             copy(folder, root, name)
+
+
+def version(root):
+    """Identify published data so a later run can detect an unfinished deployment."""
+    with (root / MANIFEST).open(encoding="utf8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    return {"manifest": hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()}
 
 
 def check_pages(docs):
@@ -79,6 +131,11 @@ def check_pages(docs):
             continue
         regular(docs, name)
         if name in allowed:
+            continue
+        if name == VERSION:
+            stamp = json.loads(path.read_bytes())
+            if set(stamp) != {"manifest"} or not re.fullmatch(r"[a-f0-9]{64}", stamp["manifest"]):
+                raise ValueError("Invalid version file")
             continue
         match = re.fullmatch(r"assets/(?:metadata\.json|records-[0-9]{4}\.bin)-([a-f0-9]{16})\.gz", name)
         if not match or hashlib.sha256(path.read_bytes()).hexdigest()[:16] != match[1]:
@@ -105,9 +162,10 @@ def check_pages(docs):
 if __name__ == "__main__":
     if sys.argv[1] == "pages":
         check_pages(ROOT / "docs")
+    elif sys.argv[1] == "version":
+        (ROOT / "docs" / VERSION).write_text(json.dumps(version(ROOT)) + "\n", encoding="utf8")
     else:
         action, mode, folder = sys.argv[1:]
         if action not in ("pack", "apply"):
             raise ValueError("Unknown operation")
-        transfer(ROOT, Path(folder).resolve(), mode, action == "pack")
-
+        transfer(ROOT, Path(folder).resolve(), mode, action == "pack", os.environ.get("SEGMENT", ""))

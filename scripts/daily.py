@@ -1,9 +1,13 @@
-"""Validate current county listings and append only new daily reports."""
+"""Validate current county listings and append only new daily reports.
+
+With ONEIDA_TRANSFER set, new rows are sealed for the archive job instead of appended here.
+"""
 import csv
 from datetime import datetime
 import hashlib
 from html.parser import HTMLParser
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -12,10 +16,11 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 import extract_raw as extract
+import intake
 
-HOST = "https://oneidacountyny.gov"
+HOST = intake.HOST
 INDEX = HOST + "/departments/emergency-services/911-summary-report/"
 MANIFEST = ROOT / "sources/report_manifest.csv"
 
@@ -58,10 +63,17 @@ def validate(rows, total, issues):
     return days.pop().isoformat()
 
 
-def collect(manifest, urls, download=None):
+def covered_dates():
+    """Dates with dispatches. The workflow passes them in because its report job cannot read the archive."""
+    if "ONEIDA_COVERED" in os.environ:
+        return {intake.iso(d).isoformat() for d in json.loads(os.environ["ONEIDA_COVERED"])}
+    return set(intake.coverage(extract.OUT / "raw_records.csv"))
+
+
+def collect(manifest, urls, download=None, covered=()):
     known = {unquote(m["source_url"]): m["sha256"] for m in manifest}
     hashes = {m["sha256"] for m in manifest}
-    dates = {m["report_date"] for m in manifest}
+    dates = {m["report_date"] for m in manifest} | set(covered)
     additions = []
     for url in sorted(urls):
         body = (download or fetch)(url)
@@ -96,30 +108,6 @@ def collect(manifest, urls, download=None):
     return sorted(additions, key=lambda pair: pair[0]["report_date"])
 
 
-def append_cache(manifest, additions):
-    raw = extract.OUT / "raw_records.csv"
-    log = extract.OUT / "extraction_log.csv"
-    if not raw.exists() or not log.exists():
-        return False
-    with log.open(encoding="utf8", newline="") as stream:
-        previous = list(csv.DictReader(stream))
-    if [r["source_file"] for r in previous] != [m["file"] for m in manifest]:
-        return False
-    from collections import Counter
-    with raw.open(encoding="utf8", newline="") as stream:
-        counts = Counter(row["source_file"] for row in csv.DictReader(stream))
-    if counts != Counter({r["source_file"]: int(r["parsed_rows"]) for r in previous}):
-        return False
-    with raw.open("a", newline="", encoding="utf8") as records, log.open("a", newline="", encoding="utf8") as audit:
-        for m, rows in additions:
-            for i, r in enumerate(rows, 1):
-                csv.writer(records).writerow([m["file"], m["report_date"], "B", r["page"], i,
-                                              r["agency_group"], *[r[k] for k in extract.FIELDS]])
-            csv.writer(audit).writerow([m["file"], m["report_date"], "B", m["pages"],
-                                        len(rows), len(rows), True, ""])
-    return True
-
-
 def main():
     listing = Listing()
     listing.feed(fetch(INDEX).decode("utf8"))
@@ -131,24 +119,21 @@ def main():
 def ingest(urls, download=None):
     with MANIFEST.open(encoding="utf8", newline="") as f:
         manifest = list(csv.DictReader(f))
-    import os
-    restored = os.environ.get("ONEIDA_RESTORED") == "1"
-    if restored:
-        from scripts import snapshot
-        if not snapshot.STATE.is_file():
-            raise ValueError("Expected a verified snapshot")
-    for m in ([] if restored else manifest):
+    folder = os.environ.get("ONEIDA_TRANSFER")
+    raw, log = extract.OUT / "raw_records.csv", extract.OUT / "extraction_log.csv"
+    for m in ([] if folder else manifest):
         path = extract.DATA / m["file"]
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != m["sha256"]:
             raise ValueError(f"Missing or changed archive input: {m['file']}")
-    additions = collect(manifest, urls, download)
+    additions = collect(manifest, urls, download, covered_dates() if folder or raw.exists() else ())
     summary = {m["report_date"]: len(rows) for m, rows in additions}
-    if additions:
-        cached = append_cache(manifest, additions)
-        if restored and not cached:
-            raise ValueError("Restored cache did not reconcile")
-        with MANIFEST.open("a", encoding="utf8", newline="") as f:
-            csv.DictWriter(f, fieldnames=list(manifest[0])).writerows(m for m, _ in additions)
+    if folder:
+        # The archive job validates these rows again before adding them.
+        import transfer
+        transfer.send(Path(folder), additions)
+    elif additions:
+        cached = intake.append_cache(raw, log, manifest, additions)
+        intake.append_manifest(MANIFEST, additions)
         shutil.copyfile(MANIFEST, extract.DATA / "manifest.csv")
         if not cached:
             extract.main()
