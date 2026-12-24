@@ -57,26 +57,27 @@ function networkCanvas(plot, controls) {
   const pointers = new Map();
   const readout = controls.querySelector("output");
   const limit = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  let layer, nodes, edges, zoom, tx, ty, moved;
+  let layer, nodes, edges, zoom, tx, ty, moved, maxZoom;
 
   function paint() {
     layer.style.transform = `translate(${tx}px,${ty}px) scale(${zoom})`;
+    if (maxZoom > 3) layer.style.setProperty("--shrink", 1/Math.sqrt(zoom));
     readout.textContent = Math.round(zoom*100) + "%";
-    controls.querySelector('[data-zoom="in"]').disabled = zoom >= 3;
+    controls.querySelector('[data-zoom="in"]').disabled = zoom >= maxZoom;
     controls.querySelector('[data-zoom="out"]').disabled = zoom <= .6;
   }
-  function layout() {
-    nodes.forEach(({el,x,y}) => {
+  function layout(changed) {
+    (changed ? [changed] : nodes).forEach(({el,x,y}) => {
       el.style.left = x+"%";
       el.style.top = y+"%";
     });
-    const center = nodes[0];
-    edges.forEach(({line,label},i) => {
-      const partner = nodes[i+1];
+    edges.forEach(({line,label,center,partner}) => {
+      if (changed && changed!==center && changed!==partner) return;
       line.setAttribute("x1",center.x+"%");
       line.setAttribute("y1",center.y+"%");
       line.setAttribute("x2",partner.x+"%");
       line.setAttribute("y2",partner.y+"%");
+      if (!label) return;
       // Leave room below each circle for its name, especially on small screens.
       const dy = partner.y-center.y;
       const fraction = Math.abs(dy)<10 ? .5 : dy>0 ? .63 : .42;
@@ -92,7 +93,7 @@ function networkCanvas(plot, controls) {
     paint();
   }
   function scale(factor, x=plot.clientWidth/2, y=plot.clientHeight/2) {
-    const next = limit(zoom*factor,.6,3);
+    const next = limit(zoom*factor,.6,maxZoom);
     tx = x-(x-tx)*next/zoom;
     ty = y-(y-ty)*next/zoom;
     zoom = next;
@@ -136,7 +137,7 @@ function networkCanvas(plot, controls) {
     } else if (point.node) {
       point.node.x = limit(point.node.x+100*dx/(zoom*plot.clientWidth),0,100);
       point.node.y = limit(point.node.y+100*dy/(zoom*plot.clientHeight),0,100);
-      layout();
+      layout(point.node);
     } else {
       tx += dx; ty += dy; paint();
     }
@@ -170,8 +171,64 @@ function networkCanvas(plot, controls) {
     nodes = [...layer.querySelectorAll(".net-node")].map(el => ({
       el,startX:parseFloat(el.style.left),startY:parseFloat(el.style.top)
     }));
-    const lines = layer.querySelectorAll("line");
-    edges = [...layer.querySelectorAll(".net-edge")].map((label,i) => ({line:lines[i],label}));
+    const labels = layer.querySelectorAll(".net-edge");
+    maxZoom = layer.classList.contains("net-all") ? 8 : 3;
+    edges = [...layer.querySelectorAll("line")].map((line,i) => ({
+      line, label:labels[i], center:nodes[line.dataset.a ?? 0], partner:nodes[line.dataset.b ?? i+1]
+    }));
     reset();
   };
+}
+
+// Place each active agency once. Fixed starting positions keep the layout
+// reproducible. Stronger ties pull agencies together, including across services.
+function networkOverview(nodes) {
+  const points = nodes.filter(n => n.dispatches).map((n,i) => ({
+    id:n.id, x:Math.cos(i*2.4)*Math.sqrt(i), y:Math.sin(i*2.4)*Math.sqrt(i)
+  }));
+  const indices = new Map(points.map((p,i) => [p.id,i]));
+  const pairs = [];
+  for (const p of points) {
+    for (const [id,count] of nodes[p.id].links) {
+      if (p.id < id) pairs.push({a:indices.get(p.id), b:indices.get(id), count, weight:Math.log1p(count)});
+    }
+  }
+  for (let pass=0;pass<150;pass++) {
+    for (const p of points) { p.dx=-p.x*.12; p.dy=-p.y*.12; }
+    function pull(a,b,k) {
+      const dx=(b.x-a.x)*k, dy=(b.y-a.y)*k;
+      a.dx+=dx; a.dy+=dy; b.dx-=dx; b.dy-=dy;
+    }
+    for (let i=0;i<points.length;i++) {
+      const a=points[i];
+      for (let j=0;j<i;j++) {
+        const b=points[j], d2=(a.x-b.x)**2+(a.y-b.y)**2;
+        pull(a,b,-1/Math.max(.001,d2));
+      }
+    }
+    for (const e of pairs) pull(points[e.a],points[e.b],.005*e.weight**2);
+    for (const p of points) {
+      const step=Math.min(.14,(1-pass/150)/Math.max(.001,Math.hypot(p.dx,p.dy)));
+      p.x+=step*p.dx; p.y+=step*p.dy;
+    }
+  }
+  for (const axis of ["x","y"]) {
+    const values=points.map(p => p[axis]);
+    const min=Math.min(...values), range=Math.max(...values)-min;
+    for (const p of points) p[axis]=range ? 5+90*(p[axis]-min)/range : 50;
+  }
+  // Spread dense hubs apart without losing isolated agencies at the edges.
+  for (let pass=0;pass<60;pass++) {
+    points.forEach((p,i) => {
+      for (let j=0;j<i;j++) {
+        const q=points[j], dx=q.x-p.x, dy=q.y-p.y, dist=Math.hypot(dx,dy);
+        if (dist>=6 || !dist) continue;
+        const shift=(6-dist)/dist/2;
+        p.x-=dx*shift; p.y-=dy*shift; q.x+=dx*shift; q.y+=dy*shift;
+      }
+      p.x=Math.max(4,Math.min(96,p.x));
+      p.y=Math.max(4,Math.min(96,p.y));
+    });
+  }
+  return {points,pairs};
 }

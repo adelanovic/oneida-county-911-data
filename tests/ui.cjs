@@ -253,6 +253,29 @@ async function main() {
       })()`),page+' panels must line up with filters on desktop');
     }
     await navigate(pageUrl+'?year=2024#network');
+    const allLinks = await evaluate(`(()=>{
+      document.querySelector('#net-full').click();
+      const d=window.oneidaData,r=d.records, agencies=new Set(), clusters=new Map(), pairs=new Set();
+      for(let i=0;i<d.total;i++) {
+        if (!d.dates[r.d[i]].startsWith('2024')) continue;
+        agencies.add(r.u[i]);
+        if(r.k[i]<2) continue;
+        if(!clusters.has(r.i[i])) clusters.set(r.i[i],new Set());
+        clusters.get(r.i[i]).add(r.u[i]);
+      }
+      for(const group of clusters.values()) for(const a of group) for(const b of group) if(a<b) pairs.add(a+'-'+b);
+      const plot=document.querySelector('.net-all');
+      const buttons=[...plot.querySelectorAll('.net-node')];
+      const drawn=new Set([...plot.querySelectorAll('line')].map(e=>buttons[e.dataset.a].dataset.partner+'-'+buttons[e.dataset.b].dataset.partner));
+      return {valid:buttons.length===agencies.size && drawn.size===pairs.size && [...pairs].every(k=>drawn.has(k)),url:location.href};
+    })()`);
+    assert(allLinks.valid,'Full network should draw every matching agency and pair once');
+    assert.equal(new URL(allLinks.url).searchParams.get('network'),'all');
+    await navigate(allLinks.url);
+    assert(await evaluate(`!!document.querySelector('.net-all')`));
+    await evaluate(`document.querySelector('#net-local').click()`);
+    assert(await evaluate(`document.querySelectorAll('#net-plot line').length===6`));
+    console.log('PASS: complete filtered network, shareable view and return to top six');
     const graphStart = await evaluate(`(()=>{
       const plot=document.querySelector('#net-plot');
       plot.scrollIntoView({block:'center',behavior:'instant'});

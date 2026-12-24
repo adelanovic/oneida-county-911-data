@@ -49,3 +49,12 @@ if (process.argv[2]) {
   }
   console.log('PASS: Neo4j agency graph matches all browser-calculated links and counts');
 }
+
+const overview = vm.runInNewContext(code + '\nnetworkOverview');
+const whole = overview(graph);
+assert.equal(whole.points.length,4);
+assert.equal(whole.pairs.length,3);
+assert(whole.pairs.every(({a,b,count})=>a!==b && graph[a].links.get(b)===count));
+assert(whole.points.every(p=>p.x>=0 && p.x<=100 && p.y>=0 && p.y<=100));
+assert.equal(overview(filtered).points.length,3);
+assert.equal(overview(filtered).pairs.length,1);

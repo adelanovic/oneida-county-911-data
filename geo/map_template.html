@@ -351,6 +351,47 @@ button.net-node:hover span,button.net-node:focus-visible span { text-decoration:
   .net-node span { font-size:.71rem; padding:3px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
   .net-edge { font-size:.69rem; padding:3px 4px; }
 }
+#net-modes { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+#net-modes [aria-pressed=true] { color:var(--panel); background:var(--ink); border-color:var(--ink); }
+#net-size { font-size:.85rem; color:var(--ink-2); font-variant-numeric:tabular-nums; }
+#net-expand { margin-left:0; }
+#net-guide { max-width:none; }
+#net-stage:fullscreen { display:flex; flex-direction:column; background:var(--panel); padding:16px; overflow:auto; }
+#net-stage:fullscreen #net-plot { flex:1; min-height:200px; }
+#network-section.all-links .net-layout { grid-template-columns:minmax(0,1fr); }
+#network-section.all-links #net-plot { height:clamp(570px,76vh,980px); }
+#network-section.all-links #net-controls strong { display:none; }
+#network-section.all-links #net-size { margin-right:auto; }
+#net-plot .net-all line { stroke:var(--ink-2); opacity:var(--strength); }
+#net-plot .net-all line.selected { stroke:var(--dot); opacity:.72; }
+#net-plot .net-all.inspecting line { opacity:.045; }
+#net-plot .net-all line.lit, #net-plot .net-all line:hover { stroke:var(--dot); opacity:.92; }
+.net-all .net-node { transform:translate(-50%,-50%) scale(var(--shrink)); }
+.net-all .net-node i { box-shadow:0 0 0 2px var(--panel); }
+.net-all .net-node span { display:none; pointer-events:none; }
+.net-all .net-node.unrelated { opacity:.34; }
+.net-all .net-node:is(.net-center,.peek,:focus-visible) { z-index:3; }
+#net-plot .net-all .net-node:is(.net-center,.peek,:focus-visible) span { display:block; max-width:min(220px,42cqw); box-shadow:var(--shadow); }
+#net-plot .net-all.inspecting .net-center:not(.peek) span { display:none; }
+.net-all .net-node.peek { z-index:4; }
+.net-all .net-node span small { display:block; font-size:.76rem; color:var(--ink-2); margin-top:3px; }
+@media(max-width:760px) {
+  #net-controls { flex-wrap:wrap; }
+  #net-expand { flex:1; }
+}
+.net-all .net-node.near-left span { left:0; }
+.net-all .net-node.near-right span { right:0; }
+.net-all .net-node.near-bottom span { bottom:calc(100% + 6px); top:auto; }
+@media(max-width:600px) {
+  #net-modes .btn { font-size:.8rem; padding:0 8px; }
+  #net-controls { flex-wrap:wrap; }
+  #net-size { flex-basis:100%; }
+  #network-section.all-links #net-plot { height:65vh; min-height:460px; }
+}
+@container (max-width:650px) {
+  .net-all .net-node,.net-all .net-node i { width:calc(var(--size)*.54); }
+  .net-all .net-node i { height:calc(var(--size)*.54); }
+}
 /* ---- daily trend, stand-outs, call mix */
 .wide { grid-column: 1 / -1; }
 .trend-box { position: relative; min-width: 0; }
@@ -919,14 +960,20 @@ header { justify-content:space-between; }
         <label class="field">Minimum shared incidents per link<select id="net-min"><option>1</option><option>5</option><option>10</option><option>25</option><option>50</option><option>100</option></select></label>
       </div>
       <div id="net-path" aria-live="polite" hidden></div>
+      <div id="net-modes" role="group" aria-label="Connection view">
+        <button class="btn" id="net-local" aria-pressed="true">Top six</button>
+        <button class="btn" id="net-full" aria-pressed="false">Full network</button>
+      </div>
       <div class="net-layout">
-        <div>
+        <div id="net-stage">
           <div id="net-controls" role="group" aria-label="Graph controls">
             <strong>Shared incidents</strong>
+            <span id="net-size" hidden></span>
             <button class="btn" data-zoom="out" aria-label="Zoom out">−</button>
             <output aria-label="Graph zoom">100%</output>
             <button class="btn" data-zoom="in" aria-label="Zoom in">+</button>
             <button class="btn" data-zoom="reset">Reset view</button>
+            <button class="btn" id="net-expand">Full screen</button>
           </div>
           <div id="net-plot" tabindex="0" aria-describedby="net-guide" role="group" aria-label="Up to six strongest agency connections"></div>
           <div class="net-key"><span style="--kind:var(--c1)">Police</span><span style="--kind:var(--c3)">Fire</span><span style="--kind:var(--c2)">EMS</span><span style="--kind:var(--muted)">Other</span></div>
@@ -945,7 +992,7 @@ header { justify-content:space-between; }
         <p>Each agency pair counts once per inferred incident. Three agencies create three pairs, so the rows can add up to more than the focus agency’s shared incidents. Both agencies must match the place, time and call filters. Responder filters choose the focus only. Selecting another agency updates the site’s agency filter.</p>
         <p>Larger circles mean more dispatches. Line width and labels show inferred shared incidents. With the graph focused, use the arrow keys to pan, + and − to zoom, and 0 to reset.</p>
         <p>Path search uses all links, including those outside the diagram. It shows one route with the fewest links above your chosen minimum, counting either direction. The minimum only affects path search and common connections.</p>
-        <p>The diagram shows up to six strongest connections. The list includes all connections. Counts reflect available reports only. Reporting changed on July 15, 2025.</p>
+        <p>Top six shows the strongest links for the focus agency. Full network shows every agency with matching dispatches and all links between them. The layout reflects connections, not geographic distance. The list includes all connections. Counts reflect available reports only. Reporting changed on July 15, 2025.</p>
       </details>
     </section>
     <section class="chart card" id="profile-section">
@@ -1263,7 +1310,7 @@ header { justify-content:space-between; }
   }
 
   // ---------- state
-  const DEFAULT = { destination:-1, minimum:1, cat: "ALL", type: -1, group: -1, year: -1, agency: -1, unit: -1, place: "", outside: false, date: -1, month: -1, dow: -1, hour: -1 };
+  const DEFAULT = { fullNetwork:false, destination:-1, minimum:1, cat: "ALL", type: -1, group: -1, year: -1, agency: -1, unit: -1, place: "", outside: false, date: -1, month: -1, dow: -1, hour: -1 };
   const st = { ...DEFAULT };
   let userMoved = false;
   const cityOK = new Uint8Array(D.cities.length);
@@ -2325,6 +2372,7 @@ header { justify-content:space-between; }
     if (st.group >= 0) q.set("group", groups[st.group]);
     if (st.place) q.set("place", st.place);
     if (st.agency >= 0) q.set("responder", D.agencyTypes[st.agency]);
+    if (st.fullNetwork) q.set("network","all");
     if (st.destination >= 0) {
       q.set("connect",D.agencies[st.destination]);
       if (st.minimum > 1) q.set("minimum",st.minimum);
@@ -2370,6 +2418,7 @@ header { justify-content:space-between; }
     if (gi >= 0) { st.group = gi; st.type = -1; st.cat = groupCat[gi]; fillTypes(); }
     if (q.get("place") && placeCities[q.get("place")]) setPlace(q.get("place"));
     const ai = D.agencyTypes.indexOf(q.get("responder")); if (ai >= 0) st.agency = ai;
+    st.fullNetwork = q.get("network")==="all";
     st.destination = D.agencies.indexOf(q.get("connect"));
     if ([5,10,25,50,100].includes(+q.get("minimum"))) st.minimum = +q.get("minimum");
     const ui = D.agencies.indexOf(q.get("agency")); if (ui >= 0) st.unit = ui;
@@ -2854,6 +2903,91 @@ header { justify-content:space-between; }
     if (e.target.id === "net-clear") { changePath(-1,1); $("net-target").focus(); }
   });
   const mountNetwork = networkCanvas($("net-plot"),$("net-controls"));
+  function renderOverview(nodes, focus) {
+    const plot = $("net-plot");
+    const key = JSON.stringify([st.place,st.year,st.month,st.date,st.dow,st.hour,st.type,st.group,st.cat]);
+    let layer = plot.querySelector(".net-all");
+    if (!layer || layer.dataset.scope !== key) {
+      const {points,pairs} = networkOverview(nodes);
+      if (!points.length) {
+        plot.innerHTML = '<div class="net-empty">No matching dispatches</div>';
+        $("net-size").textContent = "0 agencies";
+        mountNetwork();
+        return;
+      }
+      const max = Math.max(...nodes.map(n => n.dispatches));
+      const circles = points.map(({id,x,y}) => {
+        const n=nodes[id], name=esc(D.agencies[id]);
+        const desc=`${name} · ${fmt(n.dispatches)} dispatches · ${n.links.size} connections`;
+        return `<button class="net-node${x<24 ? " near-left" : x>76 ? " near-right" : ""}${y>82 ? " near-bottom" : ""}" data-partner="${id}" title="${desc}" aria-label="${desc}" style="left:${x}%;top:${y}%;--kind:${networkColor(id)};--size:${10+24*Math.sqrt(n.dispatches/max)}px"><i></i><span>${name}</span></button>`;
+      });
+      const lines = pairs.map(({a,b,count,weight}) =>
+        `<line data-a="${a}" data-b="${b}" data-count="${count}" stroke-width="${.6+weight*.35}" style="--strength:${.105+weight*.05}"><title>${esc(D.agencies[points[a].id])} · ${esc(D.agencies[points[b].id])} · ${fmt(count)} shared incidents</title></line>`);
+      plot.innerHTML = `<div class="net-layer net-all" data-scope="${esc(key)}"><svg aria-hidden="true">${lines.join("")}</svg>${circles.join("")}</div>`;
+      layer = plot.firstElementChild;
+      $("net-size").textContent = `${fmt(points.length)} agencies · ${fmt(pairs.length)} connections`;
+      mountNetwork();
+      const buttons = [...layer.querySelectorAll("button")];
+      const linesByNode = buttons.map(() => []);
+      for (const line of layer.querySelectorAll("line")) {
+        linesByNode[line.dataset.a].push(line);
+        linesByNode[line.dataset.b].push(line);
+      }
+      let active = -1;
+      function highlight(index) {
+        if (active === index) return;
+        buttons[active]?.querySelector("small")?.remove();
+        for (const line of linesByNode[active] || []) line.classList.remove("lit");
+        for (const line of linesByNode[index] || []) line.classList.add("lit");
+        layer.classList.toggle("inspecting",index>=0);
+        const id = index>=0 ? +buttons[index].dataset.partner : -1;
+        if (index>=0) {
+          const detail=document.createElement("small"), selected=networkView.focus;
+          detail.textContent = selected && selected.id!==id
+            ? `${fmt(selected.links.get(id) || 0)} shared with ${D.agencies[selected.id]}`
+            : `${fmt(nodes[id].dispatches)} dispatches · ${nodes[id].links.size} connections`;
+          buttons[index].querySelector("span").append(detail);
+        }
+        buttons.forEach((button,i) => {
+          const n=+button.dataset.partner;
+          button.classList.toggle("peek",i===index);
+          button.classList.toggle("unrelated",index>=0 && i!==index && !nodes[id].links.has(n));
+        });
+        active = index;
+      }
+      buttons.forEach((button,i) => {
+        for (const event of ["pointerenter","focus"]) button.addEventListener(event,()=>highlight(i));
+        for (const event of ["pointerleave","blur"]) button.addEventListener(event,()=>highlight(-1));
+      });
+    }
+    for (const button of layer.querySelectorAll("button")) {
+      const selected = +button.dataset.partner === focus?.id;
+      button.classList.toggle("net-center",selected);
+      button.setAttribute("aria-pressed",String(selected));
+    }
+    for (const line of layer.querySelectorAll("line")) {
+      const a = layer.children[+line.dataset.a+1], b = layer.children[+line.dataset.b+1];
+      line.classList.toggle("selected",st.unit>=0 && (+a.dataset.partner===st.unit || +b.dataset.partner===st.unit));
+    }
+  }
+  function switchNetwork(full) {
+    st.fullNetwork = full;
+    renderNetwork();
+    syncUrl();
+  }
+  $("net-full").onclick = () => switchNetwork(true);
+  $("net-local").onclick = () => switchNetwork(false);
+  $("net-expand").hidden = !document.fullscreenEnabled;
+  $("net-expand").onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await $("net-stage").requestFullscreen();
+    } catch { $("net-expand").hidden = true; }
+  };
+  document.addEventListener("fullscreenchange", () => {
+    $("net-expand").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
+  });
+  const localGuide = $("net-guide").textContent;
   function renderNetwork() {
     const all = !st.place && st.year < 0 && st.month < 0 && st.date < 0 && st.dow < 0 &&
       st.hour < 0 && st.type < 0 && st.group < 0 && st.cat === "ALL";
@@ -2881,6 +3015,13 @@ header { justify-content:space-between; }
     $("net-list").innerHTML = links.map(([u,count]) => `<button class="net-row" data-partner="${u}" style="--kind:${networkColor(u)}"><i></i><span>${esc(D.agencies[u])}<small>${esc(kindLabel(D.agencyKind[u]))}</small></span><b>${fmt(count)}</b></button>`).join("");
     $("net-list").scrollTop = 0;
     const plot = $("net-plot");
+    $("network-section").classList.toggle("all-links",st.fullNetwork);
+    $("net-full").setAttribute("aria-pressed",String(st.fullNetwork));
+    $("net-local").setAttribute("aria-pressed",String(!st.fullNetwork));
+    $("net-size").hidden = !st.fullNetwork;
+    plot.setAttribute("aria-label",st.fullNetwork ? "All agencies and connections" : "Up to six strongest agency connections");
+    $("net-guide").textContent = st.fullNetwork ? "Hover to trace connections. Select an agency to highlight its links and see counts in the list below. Drag to rearrange, scroll or pinch to zoom." : localGuide;
+    if (st.fullNetwork) return renderOverview(nodes,focus);
     if (!links.length) {
       plot.innerHTML = '<div class="net-empty">No shared incidents to display</div>';
       mountNetwork();
@@ -2911,7 +3052,7 @@ header { justify-content:space-between; }
     st.unit = u;
     if (u >= 0 && D.agencyTypes[st.agency] !== D.agencyKind[u]) st.agency = -1;
     update();
-    $("net-picker").focus({preventScroll:true});
+    if (!st.fullNetwork) $("net-picker").focus({preventScroll:true});
   }
   $("net-picker").addEventListener("change", e => focusAgency(+e.target.value));
   $("network-section").addEventListener("click", e => {
