@@ -272,6 +272,16 @@ async function main() {
     assert(allLinks.valid,'Full network should draw every matching agency and pair once');
     assert.equal(new URL(allLinks.url).searchParams.get('network'),'all');
     await navigate(allLinks.url);
+    assert(await evaluate(`(()=>{
+      const toggle=document.querySelector('#net-group');
+      const original=document.querySelectorAll('.net-all line').length;
+      const grouped=toggle.checked && document.querySelectorAll('.net-zone').length>1;
+      toggle.click();
+      const free=!document.querySelector('.net-zone') && document.querySelectorAll('.net-all line').length===original &&
+        new URL(location.href).searchParams.get('layout')==='free';
+      toggle.click();
+      return grouped && free && document.querySelector('.net-zone')!==null && document.querySelectorAll('.net-all line').length===original;
+    })()`),'Grouped and free layouts retain all connections');
     assert(await evaluate(`!!document.querySelector('.net-all')`));
     assert(await evaluate(`(()=>{
       const plot=document.querySelector('#net-plot');

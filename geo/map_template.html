@@ -396,6 +396,34 @@ button.net-node:hover span,button.net-node:focus-visible span { text-decoration:
   .net-all .net-node,.net-all .net-node i { width:calc(var(--size)*.54); }
   .net-all .net-node i { height:calc(var(--size)*.54); }
 }
+#net-group-control { display:flex; align-items:center; gap:7px; font-size:.86rem; cursor:pointer; }
+#net-group-control input { accent-color:var(--dot); width:17px; height:17px; margin:0; }
+#net-controls { flex-wrap:wrap; }
+.net-zone { position:absolute; box-sizing:border-box; border:4px solid transparent; pointer-events:none; z-index:-1; }
+.net-zone::before { content:""; position:absolute; inset:0; background:var(--panel); opacity:.78; border:1px solid var(--line); border-radius:14px; }
+.net-zone span { position:relative; display:block; padding:9px 8px; text-align:center; line-height:1.15; font-weight:600; font-size:clamp(.71rem,1cqw,.90rem); color:var(--ink-2); overflow-wrap:anywhere; }
+#net-plot .net-all line.bridge { opacity:.035; stroke-width:.85px; }
+#net-plot .net-all line.primary { stroke:var(--dot); opacity:.74; }
+#net-plot .net-all.grouped line.selected { opacity:.65; stroke:var(--dot); stroke-width:1.65px; }
+#net-plot .net-all.grouped.inspecting line { opacity:.035; }
+#net-plot .net-all.grouped line.lit, #net-plot .net-all.grouped line:hover { stroke:var(--dot); opacity:1; stroke-width:2px; }
+#net-plot .net-all.grouped:not(.chosen) .net-center:not(.peek):not(:focus-visible) span { display:none; }
+#net-plot .net-all.grouped .net-node.net-center i { outline-offset:2px; }
+#network-section.all-links #net-plot:has(.grouped) { min-height:740px; }
+@container (min-width:651px) and (max-width:960px) {
+  .net-all.grouped .net-node,.net-all.grouped .net-node i { width:calc(var(--size)*.72); }
+  .net-all.grouped .net-node i { height:calc(var(--size)*.72); }
+}
+@container (max-width:800px) {
+  .net-zone { border-width:2px; }
+  .net-zone span { font-size:.68rem; padding:6px 3px; }
+}
+@media(max-width:760px) {
+  #net-group-control { flex-basis:100%; min-height:34px; }
+  #network-section.all-links #net-plot:has(.grouped) { min-height:850px; }
+  #net-plot:has(.grouped):not(:focus-within) { touch-action:pan-y; }
+}
+#network-section.all-links #net-stage:fullscreen #net-plot:has(.grouped) { min-height:320px; }
 /* ---- daily trend, stand-outs, call mix */
 .wide { grid-column: 1 / -1; }
 .trend-box { position: relative; min-width: 0; }
@@ -973,6 +1001,7 @@ header { justify-content:space-between; }
           <div id="net-controls" role="group" aria-label="Graph controls">
             <strong>Shared incidents</strong>
             <span id="net-size" hidden></span>
+            <label id="net-group-control" hidden><input id="net-group" type="checkbox" checked>Group by strongest ties</label>
             <button class="btn" data-zoom="out" aria-label="Zoom out">−</button>
             <output aria-label="Graph zoom">100%</output>
             <button class="btn" data-zoom="in" aria-label="Zoom in">+</button>
@@ -997,6 +1026,7 @@ header { justify-content:space-between; }
         <p>Reports with the same call type and reported place within 120 seconds may describe one incident. With only a municipality, the window is five seconds. These matches can be wrong and do not confirm mutual aid or arrival on scene.</p>
         <p>Each agency pair counts once per inferred incident. Three agencies create three pairs, so the rows can add up to more than the focus agency’s shared incidents. Both agencies must match the place, time and call filters. Responder filters choose the focus only. Selecting another agency updates the site’s agency filter.</p>
         <p>Larger circles mean more dispatches. Line width and labels show inferred shared incidents. With the graph focused, use the arrow keys to pan, + and − to zoom, and 0 to reset.</p>
+        <p>Groups follow the partner with the most inferred shared incidents under the current filters. Ties are broken alphabetically. Agencies whose chains reach the same pair appear together. Groups do not imply official service areas or mutual aid.</p>
         <p>Path search uses all links, including those outside the diagram. It shows one route with the fewest links above your chosen minimum, counting either direction. The minimum only affects path search and common connections.</p>
         <p>Top six shows the strongest links for the focus agency. Full network shows every agency with matching dispatches and all links between them. The layout reflects connections, not geographic distance. The list includes all connections. Counts reflect available reports only. Reporting changed on July 15, 2025.</p>
       </details>
@@ -1317,7 +1347,7 @@ header { justify-content:space-between; }
 
   // ---------- state
   const DEFAULT = { destination:-1, minimum:1, cat: "ALL", type: -1, group: -1, year: -1, agency: -1, unit: -1, place: "", outside: false, date: -1, month: -1, dow: -1, hour: -1 };
-  const st = { ...DEFAULT, fullNetwork:false };
+  const st = { ...DEFAULT, fullNetwork:false, grouped:true };
   let userMoved = false;
   const cityOK = new Uint8Array(D.cities.length);
   function setPlace(v) {
@@ -2379,6 +2409,7 @@ header { justify-content:space-between; }
     if (st.place) q.set("place", st.place);
     if (st.agency >= 0) q.set("responder", D.agencyTypes[st.agency]);
     if (st.fullNetwork) q.set("network","all");
+    if (st.fullNetwork && !st.grouped) q.set("layout","free");
     if (st.destination >= 0) {
       q.set("connect",D.agencies[st.destination]);
       if (st.minimum > 1) q.set("minimum",st.minimum);
@@ -2425,6 +2456,7 @@ header { justify-content:space-between; }
     if (q.get("place") && placeCities[q.get("place")]) setPlace(q.get("place"));
     const ai = D.agencyTypes.indexOf(q.get("responder")); if (ai >= 0) st.agency = ai;
     st.fullNetwork = q.get("network")==="all";
+    st.grouped = q.get("layout")!=="free";
     st.destination = D.agencies.indexOf(q.get("connect"));
     if ([5,10,25,50,100].includes(+q.get("minimum"))) st.minimum = +q.get("minimum");
     const ui = D.agencies.indexOf(q.get("agency")); if (ui >= 0) st.unit = ui;
@@ -2911,10 +2943,11 @@ header { justify-content:space-between; }
   const mountNetwork = networkCanvas($("net-plot"),$("net-controls"));
   function renderOverview(nodes, focus) {
     const plot = $("net-plot");
-    const key = JSON.stringify([st.place,st.year,st.month,st.date,st.dow,st.hour,st.type,st.group,st.cat]);
+    const aspect = plot.clientWidth<550 ? .43 : plot.clientWidth<950 ? 1 : 1.7;
+    const key = JSON.stringify([st.grouped,st.grouped ? aspect : 0,st.place,st.year,st.month,st.date,st.dow,st.hour,st.type,st.group,st.cat]);
     let layer = plot.querySelector(".net-all");
     if (!layer || layer.dataset.scope !== key) {
-      const {points,pairs} = networkOverview(nodes);
+      const {points,pairs,blocks=[]} = networkOverview(nodes,st.grouped ? D.agencies : null,aspect);
       if (!points.length) {
         plot.innerHTML = '<div class="net-empty">No matching dispatches</div>';
         $("net-size").textContent = "0 agencies";
@@ -2922,14 +2955,22 @@ header { justify-content:space-between; }
         return;
       }
       const max = Math.max(...nodes.map(n => n.dispatches));
-      const circles = points.map(({id,x,y}) => {
+      const nickname = id => D.agencies[id].replace(/ Fire Department$/," FD")
+        .replace(/ Police Department$/," PD").replace("Oneida County Sheriff's Office","County Sheriff")
+        .replace("New York State Police","State Police").replace(/ Ambulance$/," EMS");
+      const zones = blocks.map(g => {
+        const label = g.anchors.length ? g.anchors.map(nickname).join(" + ") : "No shared incidents";
+        const title = g.anchors.length ? g.anchors.map(id=>D.agencies[id]).join(" + ") : label;
+        return `<div class="net-zone" style="left:${g.x}%;top:${g.y}%;width:${g.w}%;height:${g.h}%"><span title="${esc(title)}">${esc(label)}</span></div>`;
+      });
+      const circles = points.map(({id,x,y,bounds}) => {
         const n=nodes[id], name=esc(D.agencies[id]);
         const desc=`${name} · ${fmt(n.dispatches)} dispatches · ${n.links.size} connections`;
-        return `<button class="net-node${x<24 ? " near-left" : x>76 ? " near-right" : ""}${y>82 ? " near-bottom" : ""}" data-partner="${id}" title="${desc}" aria-label="${desc}" style="left:${x}%;top:${y}%;--kind:${networkColor(id)};--size:${10+24*Math.sqrt(n.dispatches/max)}px"><i></i><span>${name}<small></small></span></button>`;
+        return `<button class="net-node${x<24 ? " near-left" : x>76 ? " near-right" : ""}${y>82 ? " near-bottom" : ""}" data-partner="${id}" data-bounds="${bounds?.join(",") || ""}" title="${desc}" aria-label="${desc}" style="left:${x}%;top:${y}%;--kind:${networkColor(id)};--size:${10+24*Math.sqrt(n.dispatches/max)}px"><i></i><span>${name}<small></small></span></button>`;
       });
       const lines = pairs.map(({a,b,count,weight}) =>
-        `<line data-a="${a}" data-b="${b}" data-count="${count}" stroke-width="${.6+weight*.35}" style="--strength:${.28+weight*.04}"><title>${esc(D.agencies[points[a].id])} · ${esc(D.agencies[points[b].id])} · ${fmt(count)} shared incidents</title></line>`);
-      plot.innerHTML = `<div class="net-layer net-all" data-scope="${esc(key)}"><svg aria-hidden="true">${lines.join("")}</svg>${circles.join("")}</div>`;
+        `<line class="${!st.grouped ? "" : points[a].group!==points[b].group ? "bridge" : points[a].main===points[b].id || points[b].main===points[a].id ? "primary" : ""}" data-a="${a}" data-b="${b}" data-count="${count}" stroke-width="${.6+weight*.35}" style="--strength:${.28+weight*.04}"><title>${esc(D.agencies[points[a].id])} · ${esc(D.agencies[points[b].id])} · ${fmt(count)} shared incidents</title></line>`);
+      plot.innerHTML = `<div class="net-layer net-all${st.grouped ? " grouped" : ""}" data-scope="${esc(key)}"><svg aria-hidden="true">${lines.join("")}</svg>${circles.join("")}${zones.join("")}</div>`;
       layer = plot.firstElementChild;
       $("net-size").textContent = `${fmt(points.length)} agencies · ${fmt(pairs.length)} connections`;
       mountNetwork();
@@ -2958,6 +2999,7 @@ header { justify-content:space-between; }
         for (const event of ["pointerleave","blur"]) button.addEventListener(event,()=>highlight(-1));
       });
     }
+    layer.classList.toggle("chosen",st.unit>=0);
     for (const button of layer.querySelectorAll("button")) {
       const id = +button.dataset.partner, selected = id === focus?.id;
       button.querySelector("small").textContent = focus && !selected
@@ -2977,6 +3019,14 @@ header { justify-content:space-between; }
     syncUrl();
   }
   $("net-full").onclick = () => switchNetwork(true);
+  $("net-group").onchange = e => {
+    st.grouped = e.target.checked;
+    switchNetwork(true);
+  };
+  new ResizeObserver(() => {
+    if (st.fullNetwork && st.grouped && networkView && $("net-plot").clientWidth)
+      renderOverview(networkView.nodes,networkView.focus);
+  }).observe($("net-plot"));
   $("net-local").onclick = () => switchNetwork(false);
   $("net-skip").onclick = () => {
     const list = $("net-list");
@@ -2998,7 +3048,7 @@ header { justify-content:space-between; }
   const localGuide = $("net-guide").textContent;
   function graphGuide() {
     if (!st.fullNetwork) return localGuide;
-    return "Hover or tap an agency to trace its links. Drag to rearrange. Click the graph before scrolling to zoom, or pinch on touchscreens." +
+    return (st.grouped ? "Each group follows the most frequent partner of each agency to a central pair. Faint lines connect groups. " : "") + "Hover or tap an agency to trace its links. Drag to rearrange. Click the graph before scrolling to zoom, or pinch on touchscreens." +
       (document.fullscreenElement ? "" : " See the ranked connections below.");
   }
   function renderNetwork() {
@@ -3031,7 +3081,8 @@ header { justify-content:space-between; }
     $("network-section").classList.toggle("all-links",st.fullNetwork);
     $("net-full").setAttribute("aria-pressed",String(st.fullNetwork));
     $("net-local").setAttribute("aria-pressed",String(!st.fullNetwork));
-    $("net-size").hidden = !st.fullNetwork;
+    $("net-size").hidden = $("net-group-control").hidden = !st.fullNetwork;
+    $("net-group").checked = st.grouped;
     plot.setAttribute("aria-label",st.fullNetwork ? "All agencies and connections" : "Up to six strongest agency connections");
     $("net-guide").textContent = graphGuide();
     $("net-caption").hidden = !document.fullscreenElement;

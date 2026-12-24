@@ -157,8 +157,9 @@ function networkCanvas(plot, controls) {
           (e.clientX+other.x)/2-rect.left,(e.clientY+other.y)/2-rect.top);
       }
     } else if (point.node) {
-      point.node.x = limit(point.node.x+100*dx/(zoom*plot.clientWidth),0,100);
-      point.node.y = limit(point.node.y+100*dy/(zoom*plot.clientHeight),0,100);
+      const [left,right,top,bottom]=point.node.bounds;
+      point.node.x = limit(point.node.x+100*dx/(zoom*plot.clientWidth),left,right);
+      point.node.y = limit(point.node.y+100*dy/(zoom*plot.clientHeight),top,bottom);
       layout(point.node);
     } else {
       tx += dx; ty += dy; paint();
@@ -198,7 +199,7 @@ function networkCanvas(plot, controls) {
     controls.hidden = !layer;
     if (!layer) return;
     nodes = [...layer.querySelectorAll(".net-node")].map(el => ({
-      el,startX:parseFloat(el.style.left),startY:parseFloat(el.style.top)
+      el,bounds:el.dataset.bounds ? el.dataset.bounds.split(",").map(Number) : [0,100,0,100],startX:parseFloat(el.style.left),startY:parseFloat(el.style.top)
     }));
     const labels = layer.querySelectorAll(".net-edge");
     maxZoom = layer.classList.contains("net-all") ? 8 : 3;
@@ -211,7 +212,7 @@ function networkCanvas(plot, controls) {
 
 // Place each active agency once. Fixed starting positions keep the layout
 // reproducible. Stronger ties pull agencies together, including across services.
-function networkOverview(nodes) {
+function networkOverview(nodes, names, aspect=1.6) {
   const points = nodes.filter(n => n.dispatches).map((n,i) => ({
     id:n.id, x:Math.cos(i*2.4)*Math.sqrt(i), y:Math.sin(i*2.4)*Math.sqrt(i)
   }));
@@ -222,6 +223,7 @@ function networkOverview(nodes) {
       if (p.id < id) pairs.push({a:indices.get(p.id), b:indices.get(id), count, weight:Math.log1p(count)});
     }
   }
+  if (names) return {points,pairs,blocks:groupAgencies(points,nodes,names,aspect)};
   for (let pass=0;pass<150;pass++) {
     for (const p of points) { p.dx=-p.x*.12; p.dy=-p.y*.12; }
     function pull(a,b,k) {
@@ -260,4 +262,82 @@ function networkOverview(nodes) {
     });
   }
   return {points,pairs};
+}
+
+// Follow each agency's highest-count link. Merge chains that meet, breaking
+// ties by name so changes to numeric agency IDs do not change membership.
+function groupAgencies(points, nodes, names, aspect) {
+  const strongest = new Map(), groups = new Map();
+  const compare = (a,b) => names[a].localeCompare(names[b],"en");
+  for (const {id} of points) {
+    const ranked = [...nodes[id].links].sort(([a,x],[b,y]) => y-x || compare(a,b));
+    if (ranked.length) strongest.set(id,ranked[0][0]);
+  }
+  for (const point of points) {
+    const chain = [];
+    let u = point.id;
+    while (strongest.has(u) && !chain.includes(u)) {
+      chain.push(u);
+      u = strongest.get(u);
+    }
+    const anchors = chain.length ? chain.slice(chain.indexOf(u)).sort(compare) : [];
+    const key = anchors.join(",");
+    if (!groups.has(key)) groups.set(key,{anchors,members:[]});
+    const group = groups.get(key);
+    group.members.push(point);
+    point.group = key;
+    point.main = strongest.get(point.id);
+  }
+  const blocks = [...groups.values()];
+  for (const g of blocks) {
+    g.members.sort((a,b) => Number(g.anchors.includes(b.id))-Number(g.anchors.includes(a.id)) ||
+      nodes[b.id].shared-nodes[a.id].shared || compare(a.id,b.id));
+    g.area = g.members.length + 5;
+  }
+  blocks.sort((a,b) => b.area-a.area || compare(a.members[0].id,b.members[0].id));
+
+  // Recursively divide the longer axis, reserving room for small groups' labels.
+  function place(list,x,y,w,h) {
+    if (list.length>1) {
+      const total=list.reduce((s,g)=>s+g.area,0);
+      let split=1, sum=list[0].area;
+      while (split<list.length-1 && sum+list[split].area/2<total/2) sum+=list[split++].area;
+      const f=sum/total, wide=w*aspect>h;
+      place(list.slice(0,split),x,y,wide?w*f:w,wide?h:h*f);
+      place(list.slice(split),wide?x+w*f:x,wide?y:y+h*f,wide?w*(1-f):w,wide?h:h*(1-f));
+      return;
+    }
+    const group=list[0], count=group.members.length;
+    Object.assign(group,{x,y,w,h});
+    // Place the strongest partners near the center, with smaller agencies around them.
+    const horizontal=w*aspect>h*.72;
+    const core=group.anchors.length;
+    // Allocate satellites in proportion to each ring's circumference.
+    const satellites=count-core;
+    const rings=Math.ceil((Math.sqrt(1+8*satellites/13)-1)/2);
+    const boundary=r=>Math.round(satellites*r*(r+1)/(rings*(rings+1)));
+    group.members.forEach((p,i)=>{
+      let dx=0, dy=0;
+      if (i<core) {
+        const offset=(i-.5)*(count===2 ? .48 : .26);
+        if (horizontal) dx=offset;
+        else dy=offset;
+      } else if (count>1) {
+        const j=i-core;
+        let ring=1;
+        while (ring<rings && j>=boundary(ring)) ring++;
+        const previous=boundary(ring-1);
+        const size=boundary(ring)-previous;
+        const angle=(j-previous+.27*ring)*2*Math.PI/size;
+        const radius=.08+.29*ring/rings;
+        dx=radius*Math.cos(angle);
+        dy=radius*Math.sin(angle);
+      }
+      p.x=x+w*(.5+dx);
+      p.y=y+h*(.60+dy*.8);
+      p.bounds=[x+.04*w,x+.96*w,y+.21*h,y+.96*h];
+    });
+  }
+  if (blocks.length) place(blocks,0,0,100,100);
+  return blocks;
 }

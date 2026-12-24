@@ -58,3 +58,22 @@ assert(whole.pairs.every(({a,b,count})=>a!==b && graph[a].links.get(b)===count))
 assert(whole.points.every(p=>p.x>=0 && p.x<=100 && p.y>=0 && p.y<=100));
 assert.equal(overview(filtered).points.length,3);
 assert.equal(overview(filtered).pairs.length,1);
+
+const names = ['Alfa','Bravo','Charlie','Delta','Echo','Foxtrot','Golf'];
+const sample = publishedNetwork({
+  totals:names.map(()=>[20,10]),
+  links:[[0,1,8],[1,2,7],[2,3,6],[3,4,9],[5,4,3],[5,1,3]]
+});
+for (const aspect of [.43,1,1.7]) {
+  const grouped = overview(sample,names,aspect);
+  const {points,blocks,pairs} = grouped;
+  assert.equal(blocks.length,3);
+  assert.equal(points[0].group,points[2].group);
+  assert.notEqual(points[2].group,points[3].group);
+  assert.equal(points[5].main,1); // alphabetical tie
+  assert.equal(points[6].group,'');
+  assert.equal(pairs.length,6);
+  assert(points.every(p=>p.bounds[0]<=p.x && p.x<=p.bounds[1] && p.bounds[2]<=p.y && p.y<=p.bounds[3]));
+}
+assert.equal(overview([],[],1).blocks.length,0);
+console.log('PASS: strongest partner chains, ties, cross-group links and isolates');
