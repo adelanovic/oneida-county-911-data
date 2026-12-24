@@ -287,6 +287,16 @@ async function main() {
     await evaluate(`document.querySelector('.net-zone button').click()`);
     await delay(120);
     assert(await evaluate(`document.querySelectorAll('.net-names span').length>0`),'Group selection labels agencies');
+    assert(await evaluate(`(()=>{
+      const plot=document.querySelector('#net-plot'), badges=[...plot.querySelectorAll('.net-names b')];
+      const lines=plot.querySelectorAll('line'), nodes=plot.querySelectorAll('.net-node');
+      if (!badges.length) return false;
+      const badge=badges[0], pair=lines[+badge.dataset.link].dataset;
+      badge.dispatchEvent(new PointerEvent('pointermove',{bubbles:true}));
+      const tooltip=plot.querySelector('.net-tooltip');
+      return !tooltip.hidden && [pair.a,pair.b].every(i=>tooltip.textContent.includes(window.oneidaData.agencies[+nodes[i].dataset.partner])) &&
+        badges.every(b=>b.textContent===(+lines[+b.dataset.link].dataset.count).toLocaleString('en-US'));
+    })()`),'Full network labels and pair details match edge counts');
     await evaluate(`document.querySelector('#net-controls [data-zoom="reset"]').click()`);
     assert(await evaluate(`!!document.querySelector('.net-all')`));
     assert(await evaluate(`(()=>{

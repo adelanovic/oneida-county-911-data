@@ -403,6 +403,9 @@ button.net-node:hover span,button.net-node:focus-visible span { text-decoration:
 .net-zone::before { content:""; z-index:-1; position:absolute; inset:0; background:var(--panel); opacity:.78; border:1px solid var(--line); border-radius:14px; }
 .net-names { position:absolute; inset:0; pointer-events:none; }
 .net-names span { position:absolute; white-space:nowrap; font:600 12px/18px system-ui; padding:2px 5px; background:var(--panel); color:var(--ink); border-radius:5px; box-shadow:0 1px 4px #0002; }
+.net-names b { position:absolute; box-sizing:border-box; height:20px; border-radius:10px; text-align:center; color:var(--panel); background:var(--trend-avg); box-shadow:0 0 0 1px var(--panel); font:600 11px/20px system-ui; pointer-events:auto; cursor:help; }
+#net-plot .net-all line.trace { stroke:var(--dot); stroke-width:3px; opacity:1 !important; }
+.net-tooltip { position:absolute; z-index:6; max-width:min(320px,90%); padding:8px 12px; border-radius:8px; background:var(--ink); color:var(--panel); font-size:.81rem; pointer-events:none; }
 .net-zone button:hover,.net-zone button:focus-visible { color:var(--dot); text-decoration:underline; }
 .net-zone button { pointer-events:auto; width:100%; background:none; border:0; font-family:inherit; cursor:pointer; transform:scale(var(--shrink)); transform-origin:50% 0; position:relative; display:block; padding:9px 8px; text-align:center; line-height:1.15; font-weight:600; font-size:clamp(.71rem,1cqw,.90rem); color:var(--ink-2); overflow-wrap:anywhere; }
 #net-plot .net-all line.bridge { opacity:.035; stroke-width:.85px; }
@@ -2945,7 +2948,43 @@ header { justify-content:space-between; }
     if (e.target.id === "net-clear") { changePath(-1,1); $("net-target").focus(); }
   });
   const mountNetwork = networkCanvas($("net-plot"),$("net-controls"));
+  function inspectLink(event) {
+    if (event.type==="pointerleave" && event.pointerType==="touch") return;
+    const plot=$("net-plot"), tip=plot.querySelector(".net-tooltip");
+    if (!tip) return;
+    const item=event.target.closest("[data-link]");
+    const line=item && plot.querySelector(`line[data-link="${item.dataset.link}"]`);
+    const previous=plot.querySelector("line.trace");
+    if (previous!==line) previous?.classList.remove("trace");
+    if (!line || event.type==="pointerleave" || plot.classList.contains("dragging")) {
+      previous?.classList.remove("trace");
+      tip.hidden=true;
+      return;
+    }
+    if (previous!==line || tip.hidden) {
+      const buttons=plot.querySelectorAll(".net-node");
+      const name=i=>D.agencies[+buttons[i].dataset.partner];
+      const {a,b,count}=line.dataset;
+      tip.textContent=`${name(a)} ↔ ${name(b)} · ${fmt(+count)} shared ${count==="1"?"incident":"incidents"}`;
+      line.classList.add("trace");
+      tip.hidden=false;
+    }
+    const rect=plot.getBoundingClientRect();
+    tip.style.left=Math.max(4,Math.min(event.clientX-rect.left+10,rect.width-tip.offsetWidth-6))+"px";
+    const y=event.clientY-rect.top;
+    tip.style.top=(y>tip.offsetHeight+18 ? y-tip.offsetHeight-12 : y+12)+"px";
+  }
+  for (const event of ["pointermove","pointerdown","pointerleave"]) $("net-plot").addEventListener(event,inspectLink);
+  function clearLink() {
+    const tip=$("net-plot").querySelector(".net-tooltip");
+    if (tip) tip.hidden=true;
+    $("net-plot").querySelector("line.trace")?.classList.remove("trace");
+  }
+  $("net-controls").addEventListener("click",clearLink);
+  $("net-plot").addEventListener("wheel",clearLink);
+  $("net-plot").addEventListener("keydown",clearLink);
   function renderOverview(nodes, focus) {
+    clearLink();
     const plot = $("net-plot");
     const aspect = plot.clientWidth<550 ? .43 : plot.clientWidth<950 ? 1 : 1.7;
     const key = JSON.stringify([st.grouped,st.grouped ? aspect : 0,st.place,st.year,st.month,st.date,st.dow,st.hour,st.type,st.group,st.cat]);
@@ -2972,13 +3011,15 @@ header { justify-content:space-between; }
         const desc=`${name} · ${fmt(n.dispatches)} dispatches · ${n.links.size} connections`;
         return `<button class="net-node${x<24 ? " near-left" : x>76 ? " near-right" : ""}${y>82 ? " near-bottom" : ""}" data-partner="${id}" data-bounds="${bounds?.join(",") || ""}" title="${desc}" aria-label="${desc}" style="left:${x}%;top:${y}%;--kind:${networkColor(id)};--size:${10+24*Math.sqrt(n.dispatches/max)}px"><i></i><span>${name}<small></small></span></button>`;
       });
-      const lines = pairs.map(({a,b,count,weight}) =>
-        `<line class="${!st.grouped ? "" : points[a].group!==points[b].group ? "bridge" : points[a].main===points[b].id || points[b].main===points[a].id ? "primary" : ""}" data-a="${a}" data-b="${b}" data-count="${count}" stroke-width="${.6+weight*.35}" style="--strength:${.28+weight*.04}"><title>${esc(D.agencies[points[a].id])} · ${esc(D.agencies[points[b].id])} · ${fmt(count)} shared incidents</title></line>`);
-      plot.innerHTML = `<div class="net-layer net-all${st.grouped ? " grouped" : ""}" data-scope="${esc(key)}"><svg aria-hidden="true">${lines.join("")}</svg>${circles.join("")}${zones.join("")}</div><div class="net-names" aria-hidden="true"></div>`;
+      const lines = pairs.map(({a,b,count,weight},index) =>
+        `<line data-link="${index}" class="${!st.grouped ? "" : points[a].group!==points[b].group ? "bridge" : points[a].main===points[b].id || points[b].main===points[a].id ? "primary" : ""}" data-a="${a}" data-b="${b}" data-count="${count}" stroke-width="${.6+weight*.35}" style="--strength:${.28+weight*.04}"/>`);
+      plot.innerHTML = `<div class="net-layer net-all${st.grouped ? " grouped" : ""}" data-scope="${esc(key)}"><svg aria-hidden="true">${lines.join("")}</svg>${circles.join("")}${zones.join("")}</div><div class="net-names" aria-hidden="true"></div><div class="net-tooltip" hidden></div>`;
       layer = plot.firstElementChild;
       $("net-size").textContent = `${fmt(points.length)} agencies · ${fmt(pairs.length)} connections`;
       mountNetwork();
       const buttons = [...layer.querySelectorAll(".net-node")];
+      const rankedEdges=pairs.map(({a,b,count},index)=>({a:points[a],b:points[b],count,index}))
+        .sort((a,b)=>b.count-a.count);
       const linesByNode = buttons.map(() => []);
       for (const line of layer.querySelectorAll("line")) {
         linesByNode[line.dataset.a].push(line);
@@ -3004,7 +3045,7 @@ header { justify-content:space-between; }
           if (st.destination>=0) ids.unshift(st.destination);
           const unique=new Set(ids);
           unique.delete(selected);
-          networkNames(plot,layer,D.agencies,unique);
+          networkNames(plot,layer,D.agencies,unique,rankedEdges,selected,layer.labelGroup,level);
         });
       };
       function highlight(index) {
@@ -3078,7 +3119,7 @@ header { justify-content:space-between; }
   const localGuide = $("net-guide").textContent;
   function graphGuide() {
     if (!st.fullNetwork) return localGuide;
-    return (st.grouped ? "Select a group heading to see names. Zoom in for more labels. Faint lines connect groups. " : "") + "Hover or tap an agency to trace its links. Drag to rearrange. Click the graph before scrolling to zoom, or pinch on touchscreens." +
+    return "Line labels count shared incidents. Hover over or tap a line to see both agencies. " + (st.grouped ? "Select a group heading to see names. Zoom in for more labels. Faint lines connect groups. " : "") + "Hover or tap an agency to trace its links. Drag to rearrange. Click the graph before scrolling to zoom, or pinch on touchscreens." +
       (document.fullscreenElement ? "" : " See the ranked connections below.");
   }
   function renderNetwork() {

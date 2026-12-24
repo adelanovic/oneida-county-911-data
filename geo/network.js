@@ -141,7 +141,7 @@ function networkCanvas(plot, controls) {
     if (!layer || e.button !== 0 || pointers.size >= 2) return;
     const target = e.target.closest(".net-node,.net-edge");
     nearby = null;
-    if (!target && maxZoom>3) {
+    if (!target && maxZoom>3 && !e.target.closest("[data-link]")) {
       let nearest = e.pointerType==="touch" ? 18 : 12;
       for (const n of nodes) {
         const r = n.el.getBoundingClientRect();
@@ -360,7 +360,7 @@ function groupAgencies(points, nodes, names, aspect) {
 
 // Fit names in screen pixels, so they stay readable while zooming. Never cover
 // another circle, a group heading or an already placed label.
-function networkNames(plot, layer, agencies, ids) {
+function networkNames(plot, layer, agencies, ids, edges, selected, group, zoom) {
   const output = plot.querySelector(".net-names");
   const frame = plot.getBoundingClientRect();
   const placed = [], elements = new Map();
@@ -376,6 +376,9 @@ function networkNames(plot, layer, agencies, ids) {
   const labels = document.createDocumentFragment();
   const ctx = document.createElement("canvas").getContext("2d");
   ctx.font = "600 12px system-ui";
+  const fits=(x,y,width,height) => x>=frame.left+2 && x+width<=frame.right-2 &&
+        y>=frame.top+2 && y+height<=frame.bottom-2 &&
+        placed.every(b => x>b.right+2 || x+width<b.left-2 || y>b.bottom+2 || y+height<b.top-2);
   for (const id of ids) {
     const r=elements.get(id);
     if (!r || r.right<frame.left || r.left>frame.right || r.top>frame.bottom || r.bottom<frame.top) continue;
@@ -387,9 +390,7 @@ function networkNames(plot, layer, agencies, ids) {
       const width=Math.ceil(ctx.measureText(text).width)+14, height=22;
       const choices=[[cx-width/2,r.bottom+5],[cx-width/2,r.top-height-5],
         [r.right+5,cy-height/2],[r.left-width-5,cy-height/2]];
-      const location=choices.find(([x,y]) => x>=frame.left+2 && x+width<=frame.right-2 &&
-        y>=frame.top+2 && y+height<=frame.bottom-2 &&
-        placed.every(b => x>b.right+2 || x+width<b.left-2 || y>b.bottom+2 || y+height<b.top-2));
+      const location=choices.find(([x,y])=>fits(x,y,width,height));
       if (!location) continue;
       const [left,top]=location;
       placed.push({left,top,right:left+width,bottom:top+height});
@@ -399,6 +400,33 @@ function networkNames(plot, layer, agencies, ids) {
       tag.style.left=(left-frame.left)+"px";
       tag.style.top=(top-frame.top)+"px";
       labels.append(tag);
+      break;
+    }
+  }
+  // Edge labels share the name collision map. Use the strongest pair in
+  // each cluster first, then expose more counts as the view narrows.
+  const seen = new Set();
+  const limit = selected>=0 || group!=null || zoom>1 ? 24 : 12;
+  for (const {a,b,count,index} of edges) {
+    if (seen.size>=limit) break;
+    if (selected>=0 && a.id!==selected && b.id!==selected) continue;
+    if (group!=null && (a.group!==group || b.group!==group)) continue;
+    const key = selected<0 && group==null && zoom===1 && a.group!=null ? a.group : index;
+    if (seen.has(key) || (typeof key==="string" && a.group!==b.group)) continue;
+    const r=elements.get(a.id), s=elements.get(b.id);
+    const x=r.left+r.width/2, y=r.top+r.height/2;
+    const dx=s.left+s.width/2-x, dy=s.top+s.height/2-y;
+    const text=count.toLocaleString("en-US"), width=14+text.length*7, height=20;
+    for (const fraction of [.5,.38,.62,.25,.75]) {
+      const left=x+dx*fraction-width/2, top=y+dy*fraction-height/2;
+      if (!fits(left,top,width,height)) continue;
+      const tag=document.createElement("b");
+      tag.textContent=text;
+      tag.dataset.link=index;
+      tag.style.cssText=`left:${left-frame.left}px;top:${top-frame.top}px;width:${width}px`;
+      labels.append(tag);
+      placed.push({left,top,right:left+width,bottom:top+height});
+      seen.add(key);
       break;
     }
   }
