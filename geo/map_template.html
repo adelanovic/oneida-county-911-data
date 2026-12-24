@@ -2925,7 +2925,7 @@ header { justify-content:space-between; }
       const circles = points.map(({id,x,y}) => {
         const n=nodes[id], name=esc(D.agencies[id]);
         const desc=`${name} · ${fmt(n.dispatches)} dispatches · ${n.links.size} connections`;
-        return `<button class="net-node${x<24 ? " near-left" : x>76 ? " near-right" : ""}${y>82 ? " near-bottom" : ""}" data-partner="${id}" title="${desc}" aria-label="${desc}" style="left:${x}%;top:${y}%;--kind:${networkColor(id)};--size:${10+24*Math.sqrt(n.dispatches/max)}px"><i></i><span>${name}</span></button>`;
+        return `<button class="net-node${x<24 ? " near-left" : x>76 ? " near-right" : ""}${y>82 ? " near-bottom" : ""}" data-partner="${id}" title="${desc}" aria-label="${desc}" style="left:${x}%;top:${y}%;--kind:${networkColor(id)};--size:${10+24*Math.sqrt(n.dispatches/max)}px"><i></i><span>${name}<small></small></span></button>`;
       });
       const lines = pairs.map(({a,b,count,weight}) =>
         `<line data-a="${a}" data-b="${b}" data-count="${count}" stroke-width="${.6+weight*.35}" style="--strength:${.28+weight*.04}"><title>${esc(D.agencies[points[a].id])} · ${esc(D.agencies[points[b].id])} · ${fmt(count)} shared incidents</title></line>`);
@@ -2940,20 +2940,12 @@ header { justify-content:space-between; }
         linesByNode[line.dataset.b].push(line);
       }
       let active = -1;
-      function highlight(index, refresh=false) {
-        if (!refresh && active === index) return;
-        buttons[active]?.querySelector("small")?.remove();
+      function highlight(index) {
+        if (active === index) return;
         for (const line of linesByNode[active] || []) line.classList.remove("lit");
         for (const line of linesByNode[index] || []) line.classList.add("lit");
         layer.classList.toggle("inspecting",index>=0);
         const id = index>=0 ? +buttons[index].dataset.partner : -1;
-        if (index>=0) {
-          const detail=document.createElement("small"), selected=networkView.focus;
-          detail.textContent = selected && selected.id!==id
-            ? `${fmt(selected.links.get(id) || 0)} shared with ${D.agencies[selected.id]}`
-            : `${fmt(nodes[id].dispatches)} dispatches · ${nodes[id].links.size} connections`;
-          buttons[index].querySelector("span").append(detail);
-        }
         buttons.forEach((button,i) => {
           const n=+button.dataset.partner;
           button.classList.toggle("peek",i===index);
@@ -2961,15 +2953,16 @@ header { justify-content:space-between; }
         });
         active = index;
       }
-      layer.refreshLabel = () => highlight(active,true);
       buttons.forEach((button,i) => {
         for (const event of ["pointerenter","focus"]) button.addEventListener(event,()=>highlight(i));
         for (const event of ["pointerleave","blur"]) button.addEventListener(event,()=>highlight(-1));
       });
     }
-    layer.refreshLabel();
     for (const button of layer.querySelectorAll("button")) {
-      const selected = +button.dataset.partner === focus?.id;
+      const id = +button.dataset.partner, selected = id === focus?.id;
+      button.querySelector("small").textContent = focus && !selected
+        ? `${fmt(focus.links.get(id) || 0)} shared with ${D.agencies[focus.id]}`
+        : `${fmt(nodes[id].dispatches)} dispatches · ${nodes[id].links.size} connections`;
       button.classList.toggle("net-center",selected);
       button.setAttribute("aria-pressed",String(selected));
     }
