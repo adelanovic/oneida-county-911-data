@@ -281,6 +281,43 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 .tip-float span { color: var(--ink-2); }
 
 
+/* Response network */
+.net-top,.net-layout { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr); gap:24px; }
+.net-top { align-items:center; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); border-bottom:1px solid var(--line); padding-bottom:16px; }
+.net-top select { width:100%; min-width:0; height:44px; }
+#net-summary { display:flex; justify-content:space-around; gap:8px; font-size:.8rem; color:var(--ink-2); }
+#net-summary b { display:block; color:var(--ink); font:600 1.7rem var(--f-display); }
+#net-plot { position:relative; height:440px; border-radius:14px; background:radial-gradient(ellipse at center,var(--dot-soft),transparent 70%),var(--bg); overflow:hidden; }
+#net-plot svg { width:100%; height:100%; position:absolute; inset:0; }
+#net-plot line { stroke:var(--dot); opacity:.48; }
+.net-node { position:absolute; transform:translate(-50%,-50%); display:grid; justify-items:center; gap:5px; width:31%; padding:0; background:none; border:0; font:600 .8rem/1.25 var(--f-body); color:var(--ink); }
+.net-node span { position:absolute; top:calc(100% + 6px); max-width:100%; padding:3px 6px; border-radius:6px; background:var(--panel); overflow-wrap:anywhere; }
+.net-node i { display:grid; place-items:center; width:var(--size); height:var(--size); border-radius:50%; background:var(--kind); box-shadow:0 0 0 4px var(--panel); color:white; font:700 .82rem var(--f-body); }
+button.net-node { cursor:pointer; }
+button.net-node:hover span,button.net-node:focus-visible span { text-decoration:underline; color:var(--dot); }
+.net-center i { outline:2px solid var(--kind); outline-offset:5px; }
+.net-key { display:flex; flex-wrap:wrap; gap:16px; padding:12px 0 8px; font-size:.8rem; }
+.net-key span:before,.net-row i { content:""; display:inline-block; width:10px; height:10px; background:var(--kind); border-radius:50%; margin-right:6px; }
+.net-side h2 { margin:0; font-size:1.35rem; }
+#net-explain,.net-help { font-size:.86rem; color:var(--ink-2); }
+.net-heading { display:flex; justify-content:space-between; gap:8px; font-size:.75rem; font-weight:600; color:var(--muted); padding:8px 0; }
+#net-list { max-height:355px; overflow:auto; }
+.net-row { display:grid; width:100%; grid-template-columns:auto 1fr auto; gap:6px; align-items:center; border:0; border-top:1px solid var(--line); background:none; padding:11px 6px; min-height:48px; font:500 .85rem var(--f-body); text-align:left; color:var(--ink); cursor:pointer; }
+.net-row:hover,.net-row:focus-visible { background:var(--dot-soft); }
+.net-row small { display:block; margin-top:3px; color:var(--muted); }
+.net-row b { font-variant-numeric:tabular-nums; }
+.net-help summary { cursor:pointer; font-weight:600; padding:10px 0; }
+.net-empty { display:grid; place-items:center; height:100%; padding:24px; text-align:center; color:var(--ink-2); }
+@media(max-width:900px) {
+  .net-layout,.net-top { grid-template-columns:minmax(0,1fr); gap:14px; }
+}
+@media(max-width:520px) {
+  #net-plot { height:390px; }
+  .net-node { font-size:.71rem; }
+  .net-node span { padding:3px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  #net-summary { font-size:.72rem; }
+  #net-summary b { font-size:1.35rem; }
+}
 /* ---- daily trend, stand-outs, call mix */
 .wide { grid-column: 1 / -1; }
 .trend-box { position: relative; min-width: 0; }
@@ -730,6 +767,12 @@ header { justify-content:space-between; }
   html { scroll-padding-bottom:70px; }
   .section-nav { position:fixed; inset:auto 0 0; z-index:1400; background:var(--panel); border-top:1px solid var(--line); padding:6px 0 calc(6px + env(safe-area-inset-bottom)); box-shadow:0 -4px 20px #0001; }
   .section-nav .btn { padding-inline:3px; font-size:clamp(.69rem,3vw,.84rem); }
+  @media(max-width:410px) {
+    .section-nav { display:grid; grid-template-columns:repeat(3,1fr); }
+    .section-nav .btn { justify-content:center; font-size:.8rem; }
+    .app { padding-bottom:calc(108px + env(safe-area-inset-bottom)); }
+    html { scroll-padding-bottom:110px; }
+  }
   #page-intro { flex-wrap:wrap; gap:6px; }
   #page-copy { font-size:.84rem; }
   #page-action { padding:0; border:0; background:none; height:32px; }
@@ -761,6 +804,7 @@ header { justify-content:space-between; }
       <nav class="section-nav" aria-label="Main">
         <a class="btn" href="#overview">Overview</a>
         <a class="btn" href="#communities">Communities</a>
+        <a class="btn" href="#network">Network</a>
         <a class="btn" href="#trends">Trends</a>
         <a class="btn" href="#replay">Replay</a>
         <a class="btn" href="#about">About</a>
@@ -832,6 +876,31 @@ header { justify-content:space-between; }
   </div>
 
   <section class="patterns" id="patterns" aria-label="Dispatch analysis">
+    <section class="chart card wide" id="network-section" hidden>
+      <div class="net-top">
+        <label class="field">Focus agency<select id="net-picker" aria-describedby="net-scope"></select></label>
+        <div id="net-summary" aria-live="polite"></div>
+      </div>
+      <div class="net-layout">
+        <div>
+          <div id="net-plot" role="group" aria-label="Up to six strongest agency connections"></div>
+          <div class="net-key"><span style="--kind:var(--c1)">Police</span><span style="--kind:var(--c3)">Fire</span><span style="--kind:var(--c2)">EMS</span><span style="--kind:var(--muted)">Other</span></div>
+          <p class="note-sm">Larger circles mean more dispatches. Thicker lines mean more shared incidents. Select a circle to change focus.</p>
+        </div>
+        <div class="net-side">
+          <h2 id="net-title"></h2>
+          <p id="net-explain"></p>
+          <div class="net-heading">Connected agency <span>Shared incidents</span></div>
+          <div id="net-list"></div>
+        </div>
+      </div>
+      <p id="net-scope" class="note-sm" style="max-width:none">Choosing a focus agency filters the rest of the site. Connections can include other responder types. Shared incidents are estimates, not confirmed mutual aid.</p>
+      <details class="net-help"><summary>How are connections counted?</summary>
+        <p>Reports with the same call type and reported place within 120 seconds may describe one incident. With only a municipality, the window is five seconds. These matches can be wrong and do not confirm mutual aid or arrival on scene.</p>
+        <p>Each agency pair counts once per inferred incident. Three agencies create three pairs, so the rows can add up to more than the focus agency’s shared incidents. Both agencies must match the place, time and call filters. Responder filters choose the focus only. Selecting another agency updates the site’s agency filter.</p>
+        <p>The diagram shows up to six strongest connections. The list includes all connections. Counts reflect available reports only. Reporting changed on July 15, 2025.</p>
+      </details>
+    </section>
     <section class="chart card" id="profile-section">
       <div class="chart-head"><h2>Municipality profiles</h2><p>Choose a place to update the map and weekly summary. The profile follows all map filters.</p></div>
       <div class="field"><label for="profile-place">Place</label><select id="profile-place"></select></div>
@@ -1243,7 +1312,11 @@ header { justify-content:space-between; }
 
   catSel.onchange = () => { st.cat = catSel.value; st.type = -1; st.group = -1; fillTypes(); update(); };
   typeSel.onchange = () => { if (!typeSel.value.startsWith("group:")) { st.type = +typeSel.value; st.group = -1; fillTypes(); } update(); };
-  agSel.onchange = () => { st.agency = +agSel.value; update(); };
+  agSel.onchange = () => {
+    st.agency = +agSel.value;
+    if (st.unit >= 0 && st.agency >= 0 && D.agencyKind[st.unit] !== D.agencyTypes[st.agency]) st.unit = -1;
+    update();
+  };
   citySel.onchange = () => { setPlace(citySel.value); update(); zoomToPlace(); };
   $("outside").onchange = e => { st.outside = e.target.checked; update(); };
   yearSeg.onclick = e => {
@@ -2171,6 +2244,7 @@ header { justify-content:space-between; }
     lastDateN = dateN;
     renderTrend(dateN);
     renderResponders(unitN, inc);
+    if (!$("network-section").hidden) renderNetwork();
     renderUrgency(medHour, medCity);
     const includesNewReports = D.dates.some((iso, d) => dateHasNewReport(d) && yearOK(d) && dateOK(d) && dowOK(d));
     document.querySelectorAll("[data-report-warning]").forEach(el => el.hidden = !includesNewReports);
@@ -2682,6 +2756,68 @@ header { justify-content:space-between; }
     if (value > 99.9) return ">99.9%";
     return value.toFixed(1) + "%";
   }
+  __NETWORK__
+  const networkColor = u => {
+    const kind = D.agencyKind[u];
+    return POLICE.has(kind) ? "var(--c1)" : kind === "FIRE" ? "var(--c3)" : kind === "EMS" ? "var(--c2)" : "var(--muted)";
+  };
+  function renderNetwork() {
+    const nodes = responseNetwork(R, D.agencies.length, i => {
+      const d = R.d[i];
+      return yearOK(d) && dateOK(d) && dowOK(d) && hourOK(R.h[i]) && cityOK[R.c[i]] && typeOK(R.t[i]);
+    });
+    const eligible = nodes.filter(n => n.dispatches && (st.agency < 0 || D.agencyKind[n.id] === D.agencyTypes[st.agency]));
+    const byName = (a,b) => D.agencies[a].localeCompare(D.agencies[b]);
+    const auto = eligible.sort((a,b) => b.shared-a.shared || b.dispatches-a.dispatches || byName(a.id,b.id))[0];
+    const focus = st.unit < 0 ? auto : agOK(D.agencyTypes.indexOf(D.agencyKind[st.unit])) ? nodes[st.unit] : null;
+    const picker = $("net-picker");
+    const options = nodes.filter(n => n.dispatches || n.id === st.unit).sort((a,b) => byName(a.id,b.id));
+    picker.replaceChildren(opt(-1,"Automatic · most shared incidents"), ...options.map(n => opt(n.id,D.agencies[n.id])));
+    picker.value = String(st.unit);
+    const links = focus ? [...focus.links].sort(([a,x],[b,y]) => y-x || byName(a,b)) : [];
+    const metrics = [[focus?.dispatches || 0,"Dispatches"],[focus?.shared || 0,"Shared incidents"],[links.length,"Connections"]];
+    $("net-summary").innerHTML = metrics.map(([n,label]) => `<div><b>${fmt(n)}</b>${label}</div>`).join("");
+    $("net-title").textContent = focus ? D.agencies[focus.id] : "No matching agencies";
+    $("net-explain").textContent = !focus?.dispatches ? "Try widening the filters or choosing another agency." :
+      links.length ? `Most often paired with ${D.agencies[links[0][0]]} in ${fmt(links[0][1])} inferred incidents.` :
+      "No other agency appeared in the same inferred incidents for these filters.";
+    $("net-list").innerHTML = links.map(([u,count]) => `<button class="net-row" data-partner="${u}" style="--kind:${networkColor(u)}"><i></i><span>${esc(D.agencies[u])}<small>${esc(kindLabel(D.agencyKind[u]))}</small></span><b>${fmt(count)}</b></button>`).join("");
+    $("net-list").scrollTop = 0;
+    const plot = $("net-plot");
+    if (!links.length) {
+      plot.innerHTML = '<div class="net-empty">No shared incidents to display</div>';
+      return;
+    }
+    const shown = links.slice(0,6);
+    const max = Math.max(focus.dispatches,...shown.map(([u]) => nodes[u].dispatches));
+    const node = (u,x,y,center=false) => {
+      const size = 22 + 30*Math.sqrt(nodes[u].dispatches/max);
+      const tag = center ? "div" : "button";
+      const name = esc(D.agencies[u]);
+      const title = `${name} · ${esc(kindLabel(D.agencyKind[u]))} · ${fmt(nodes[u].dispatches)} dispatches`;
+      return `<${tag} class="net-node${center ? " net-center" : ""}" ${center ? "" : `data-partner="${u}"`} title="${title}" aria-label="${title}${center ? "" : ` · ${fmt(focus.links.get(u))} shared incidents`}" style="left:${x}%;top:${y}%;--kind:${networkColor(u)};--size:${size}px"><i></i><span>${name}</span></${tag}>`;
+    };
+    let lines = "", buttons = "";
+    shown.forEach(([u,count],i) => {
+      const theta = (i + (shown.length % 2 ? 0 : .5))*2*Math.PI/shown.length;
+      const x = 50 + Math.sin(theta)*33, y = 44 - Math.cos(theta)*34;
+      lines += `<line x1="50%" y1="44%" x2="${x}%" y2="${y}%" stroke-width="${1+8*Math.sqrt(count/shown[0][1])}"/>`;
+      buttons += node(u,x,y);
+    });
+    plot.innerHTML = `<svg aria-hidden="true">${lines}</svg>${node(focus.id,50,44,true)}${buttons}`;
+  }
+  function focusAgency(u) {
+    st.unit = u;
+    if (u >= 0 && D.agencyTypes[st.agency] !== D.agencyKind[u]) st.agency = -1;
+    update();
+    $("net-picker").focus({preventScroll:true});
+  }
+  $("net-picker").addEventListener("change", e => focusAgency(+e.target.value));
+  $("network-section").addEventListener("click", e => {
+    const button = e.target.closest("[data-partner]");
+    if (button) focusAgency(+button.dataset.partner);
+  });
+
   const isPoliceUnit = D.agencies.map((a, u) => POLICE.has(D.agencyKind[u]));
   {
     let h = "", ax = "";
@@ -3633,6 +3769,7 @@ header { justify-content:space-between; }
   const pages = {
     overview: ["Oneida County dispatches", "Explore 911 activity by place, date and call type. Several agencies can respond to one emergency.", []],
     communities: ["Communities", "Choose a community, compare places or explore where agencies respond.", ["profile","standouts","population","compare","flows","outside"]],
+    network: ["Response network", "Explore which agencies appear together in the same inferred incidents.", ["network"]],
     trends: ["Trends", "See how activity changes by day, hour and type of dispatch.", ["trend","time-patterns","mix","responders","medical","police"]],
     replay: ["Replay", "Follow a recorded day or examine a surge in 15-minute intervals.", ["replay","surge"]],
     about: ["About the data", "Check which days are covered and how to interpret the records.", ["coverage","about"]],
@@ -3678,6 +3815,7 @@ header { justify-content:space-between; }
       panel.hidden = !full && (split ? panelKey(panel) !== active : !sections.includes(panelKey(panel)));
       panel.style.order = full ? "" : sections.indexOf(panelKey(panel));
     }
+    if (!$("network-section").hidden) renderNetwork();
     if (split) document.title = topics[active] + " | " + title + " | Oneida County 911";
     if ($("replay-section").hidden) pauseReplay();
     if (home || full) refit();

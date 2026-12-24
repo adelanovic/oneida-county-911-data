@@ -76,6 +76,7 @@ jobs:
           python -I -B scripts/dispatch_summary.py
           python -I -B -m unittest discover -s tests
           node tests/data_loader.cjs
+          node tests/network.cjs
           BROWSER_PATH="$(which google-chrome)" node tests/ui.cjs
       - name: Encrypt new rows
         if: steps.check.outputs.publish == 'true' && inputs.mode != 'refresh' && inputs.mode != 'redeploy'

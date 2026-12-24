@@ -238,7 +238,7 @@ async function main() {
     assert(mapSummary.bar>0 && mapSummary.bar<=100 && Math.abs(mapSummary.bar-mapSummary.share)<.051);
     assert(mapSummary.size>=30 && mapSummary.rank==='100%');
     await screenshot('desktop');
-    for (const page of ['communities','trends','replay','about','overview']) {
+    for (const page of ['communities','network','trends','replay','about','overview']) {
       await evaluate(`document.querySelector('.section-nav a[href="#${page}"]').click()`);
       for (let i=0; i<30 && await evaluate(`document.querySelector('.app').dataset.page !== '${page}'`); i++) await delay(50);
       assert.equal(await evaluate(`document.querySelector('.app').dataset.page`),page);
@@ -252,6 +252,27 @@ async function main() {
         });
       })()`),page+' panels must line up with filters on desktop');
     }
+    await navigate(pageUrl+'?year=2024#network');
+    const network = await evaluate(`(()=>{
+      const d=window.oneidaData, r=d.records;
+      const center=d.agencies.indexOf(document.querySelector('#net-title').textContent);
+      const button=document.querySelector('#net-plot button');
+      const partner=+button.dataset.partner;
+      const incidents=new Set(), shared=new Set();
+      for(let i=0;i<d.total;i++) if(r.u[i]===center && d.dates[r.d[i]].startsWith('2024')) incidents.add(r.i[i]);
+      for(let i=0;i<d.total;i++) if(r.u[i]===partner && incidents.has(r.i[i]) && d.dates[r.d[i]].startsWith('2024')) shared.add(r.i[i]);
+      const count=document.querySelector('#net-list b').textContent;
+      button.click();
+      return {count,expected:shared.size,name:d.agencies[partner],title:document.querySelector('#net-title').textContent,url:location.href};
+    })()`);
+    assert(network.expected>0);
+    assert.equal(network.count,fmt(network.expected));
+    assert.equal(network.title,network.name);
+    assert.equal(new URL(network.url).searchParams.get('agency'),network.name);
+    await navigate(network.url);
+    assert.equal(await evaluate(`document.querySelector('#net-title').textContent`),network.name);
+    await navigate();
+    console.log('PASS: network links count unique shared incidents and agency selection survives reload');
     console.log('PASS: desktop panels align with filters across all main pages');
     await navigate();
     assert(await evaluate(`document.querySelector('#span').textContent.includes('missing days')`));
@@ -262,7 +283,7 @@ async function main() {
     await evaluate(`document.querySelector('#advanced').click()`);
     assert(await evaluate(`document.querySelector('#exact-day').offsetHeight > 0 && document.documentElement.scrollWidth<=320`));
     await evaluate(`document.querySelector('#advanced').click();document.querySelector('#filter-toggle').click()`);
-    for (const [page, target] of Object.entries({communities:'profile-section', trends:'trend-section', replay:'replay-map', about:'coverage-section', overview:'map'})) {
+    for (const [page, target] of Object.entries({communities:'profile-section', network:'network-section', trends:'trend-section', replay:'replay-map', about:'coverage-section', overview:'map'})) {
       await evaluate(`document.querySelector('.section-nav a[href="#${page}"]').click()`);
       for(let i=0;i<30 && await evaluate(`document.querySelector('.app').dataset.page !== '${page}'`);i++) await delay(50);
       assert(await evaluate(`document.getElementById('${target}').offsetWidth > 0 &&

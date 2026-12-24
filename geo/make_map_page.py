@@ -71,6 +71,7 @@ def main():
     data = json.loads((ROOT / "geo/map_data.json").read_text(encoding="utf-8"))
     template = (ROOT / "geo/map_template.html").read_text(encoding="utf-8")
     template = template.replace("__LEAFLET_CSS__", leaflet_css).replace("__LEAFLET_JS__", leaflet_js).replace("__DATA_LOADER__", loader)
+    template = template.replace("__NETWORK__", (ROOT / "geo/network.js").read_text(encoding="utf-8"))
     assets = ROOT / "docs/assets"
     assets.mkdir(parents=True, exist_ok=True)
     (ROOT / "docs/.nojekyll").touch()
