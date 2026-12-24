@@ -228,7 +228,69 @@ function networkCanvas(plot, controls) {
 
 // Place each active agency once. Fixed starting positions keep the layout
 // reproducible. Stronger ties pull agencies together, including across services.
-function networkOverview(nodes, names, aspect=1.6) {
+// Greedy weighted modularity. Merge the pair with the largest positive
+// excess edge weight over the configuration model, breaking ties by ID.
+function agencyCommunities(nodes) {
+  const groups = new Map();
+  let total = 0;
+  for (const n of nodes) {
+    const degree = [...n.links.values()].reduce((a,b)=>a+b,0);
+    if (degree) groups.set(n.id,{degree, ids:[n.id], links:new Map(n.links)});
+    total += degree;
+  }
+  while (true) {
+    let best = 0, a, b;
+    for (const [id,g] of groups) for (const [other,w] of g.links) {
+      if (other <= id) continue;
+      const gain = total*w - g.degree*groups.get(other).degree;
+      if (gain > best || (gain === best && gain > 0 && (id < a || (id === a && other < b)))) {
+        best = gain; a = id; b = other;
+      }
+    }
+    if (!best) break;
+    const left = groups.get(a), right = groups.get(b);
+    left.ids.push(...right.ids);
+    left.degree += right.degree;
+    left.links.delete(b);
+    for (const [id,w] of right.links) if (id !== a) {
+      const weight = w + (left.links.get(id) || 0);
+      left.links.set(id,weight);
+      groups.get(id).links.delete(b);
+      groups.get(id).links.set(a,weight);
+    }
+    groups.delete(b);
+  }
+  const result = new Map();
+  for (const {ids} of groups.values()) {
+    const members = new Set(ids);
+    const strength = id => [...nodes[id].links].reduce((n,[u,w])=>n+(members.has(u)?w:0),0);
+    ids.sort((a,b)=>strength(b)-strength(a) || a-b);
+    for (const id of ids) result.set(id,ids);
+  }
+  return result;
+}
+
+// Count each pair once, assigning cross-midnight matches to the earliest matching dispatch.
+function pairHistory(r, a, b, matches, dates) {
+  const incidents = new Map(), months = new Map();
+  for (let i=0; i<r.i.length; i++) {
+    const u=r.u[i];
+    if ((u!==a && u!==b) || r.k[i]<2 || !matches(i)) continue;
+    const id=r.i[i], item=incidents.get(id) || {mask:0, first:i};
+    item.mask |= u===a ? 1 : 2;
+    const j=item.first;
+    if (r.d[i]<r.d[j] || (r.d[i]===r.d[j] && r.z[i]<r.z[j])) item.first=i;
+    incidents.set(id,item);
+  }
+  for (const {mask,first} of incidents.values()) if (mask===3) {
+    const key=dates[r.d[first]].slice(0,7);
+    if (!months.has(key)) months.set(key,[]);
+    months.get(key).push(r.t[first]);
+  }
+  return months;
+}
+
+function networkOverview(nodes, names, aspect=1.6, communities=null) {
   const points = nodes.filter(n => n.dispatches).map((n,i) => ({
     id:n.id, x:Math.cos(i*2.4)*Math.sqrt(i), y:Math.sin(i*2.4)*Math.sqrt(i)
   }));
@@ -239,7 +301,7 @@ function networkOverview(nodes, names, aspect=1.6) {
       if (p.id < id) pairs.push({a:indices.get(p.id), b:indices.get(id), count, weight:Math.log1p(count)});
     }
   }
-  if (names) return {points,pairs,blocks:groupAgencies(points,nodes,names,aspect)};
+  if (names) return {points,pairs,blocks:groupAgencies(points,nodes,names,aspect,communities)};
   for (let pass=0;pass<150;pass++) {
     for (const p of points) { p.dx=-p.x*.12; p.dy=-p.y*.12; }
     function pull(a,b,k) {
@@ -282,7 +344,7 @@ function networkOverview(nodes, names, aspect=1.6) {
 
 // Follow each agency's highest-count link. Merge chains that meet, breaking
 // ties by name so changes to numeric agency IDs do not change membership.
-function groupAgencies(points, nodes, names, aspect) {
+function groupAgencies(points, nodes, names, aspect, communities) {
   const strongest = new Map(), groups = new Map();
   const compare = (a,b) => names[a].localeCompare(names[b],"en");
   for (const {id} of points) {
@@ -296,7 +358,7 @@ function groupAgencies(points, nodes, names, aspect) {
       chain.push(u);
       u = strongest.get(u);
     }
-    const anchors = chain.length ? chain.slice(chain.indexOf(u)).sort(compare) : [];
+    const anchors = communities ? (communities.get(point.id) || []).slice(0,1) : chain.length ? chain.slice(chain.indexOf(u)).sort(compare) : [];
     const key = anchors.join(",");
     if (!groups.has(key)) groups.set(key,{anchors,members:[]});
     const group = groups.get(key);
@@ -335,7 +397,7 @@ function groupAgencies(points, nodes, names, aspect) {
     group.members.forEach((p,i)=>{
       let dx=0, dy=0;
       if (i<core) {
-        const offset=(i-.5)*(count===2 ? .48 : .26);
+        const offset=(i-(core-1)/2)*(count===2 ? .48 : .26);
         if (horizontal) dx=offset;
         else dy=offset;
       } else if (count>1) {

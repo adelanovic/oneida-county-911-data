@@ -77,3 +77,21 @@ for (const aspect of [.43,1,1.7]) {
 }
 assert.equal(overview([],[],1).blocks.length,0);
 console.log('PASS: strongest partner chains, ties, cross-group links and isolates');
+
+const {agencyCommunities,pairHistory} = vm.runInNewContext(code + '\n({agencyCommunities,pairHistory})');
+const weighted = publishedNetwork({totals:[[25,25],[26,26],[26,26],[25,25],[1,0]],
+  links:[[0,1,25],[1,2,1],[2,3,25]]});
+const groups = agencyCommunities(weighted);
+assert.equal(groups.size,4);
+assert.equal(groups.get(0),groups.get(1));
+assert.equal(groups.get(2),groups.get(3));
+assert.notEqual(groups.get(1),groups.get(2));
+const historyRows={...rows,d:[1,1,0,1,1,1,1],z:[0,10,86399,1,1,20,3],t:[0,1,0,0,0,1,2]};
+const dates=['2025-12-31','2026-01-01'];
+const history=pairHistory(historyRows,1,0,()=>true,dates);
+assert.equal(history.size,2);
+assert.deepEqual([...history.get('2025-12')],[0]);
+assert.deepEqual([...history.get('2026-01')],[1]);
+assert.equal(pairHistory(historyRows,0,1,i=>i!==3,dates).size,1);
+assert.equal(pairHistory(historyRows,0,3,()=>true,dates).size,0);
+console.log('PASS: weighted communities, repeated rows, cross-month incidents and filtered pair totals');

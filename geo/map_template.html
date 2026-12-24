@@ -290,6 +290,26 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 .net-stop { border:1px solid var(--line); border-left:5px solid var(--kind); padding:12px; background:var(--panel); border-radius:8px; font-weight:600; overflow-wrap:anywhere; }
 .net-hop { text-align:center; color:var(--ink-2); border-bottom:2px solid var(--dot); padding:4px 12px; }
 #net-path p { color:var(--ink-2); margin:6px 0; }
+#net-method { width:auto; max-width:100%; min-height:36px; font-size:.84rem; }
+#net-community { margin:0 0 8px; }
+.pair-card { margin-top:14px; border-top:1px solid var(--line); padding-top:14px; }
+.pair-card h3 { margin:0; font:600 1.15rem var(--f-display); }
+.pair-grid { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(200px,1fr); gap:16px; margin:12px 0; }
+.pair-year { display:grid; grid-template-columns:42px repeat(12,minmax(0,1fr)); gap:3px; align-items:center; margin-bottom:6px; font-size:.78rem; }
+.pair-year button { min-width:0; padding:0; color:var(--ink-2); background:none; border:0; font:inherit; cursor:pointer; }
+.pair-year i { display:flex; align-items:flex-end; height:45px; background:var(--dot-soft); border-radius:4px; overflow:hidden; margin-bottom:4px; }
+.pair-year i::after { content:""; width:100%; height:var(--height); background:var(--dot); border-radius:3px; }
+.pair-year button[aria-pressed=true] i { outline:2px solid var(--ink); }
+.pair-year button:disabled { cursor:default; opacity:.6; }
+.pair-year button:disabled i { background:repeating-linear-gradient(135deg,transparent 0 4px,var(--line) 4px 6px); }
+.pair-detail { border-radius:10px; background:var(--panel); padding:14px; overflow-wrap:anywhere; }
+.pair-type { display:flex; justify-content:space-between; gap:8px; margin-top:7px; font-size:.8rem; }
+@media(max-width:800px) { .pair-grid { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:520px) {
+  .pair-year { grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; }
+  .pair-year b { grid-column:1/-1; }
+  .pair-year i { height:32px; }
+}
 #net-path summary { cursor:pointer; padding:8px 0; color:var(--dot); font-weight:600; }
 .net-common { max-height:230px; overflow:auto; }
 @media(max-width:700px) {
@@ -303,7 +323,7 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 #net-summary { display:flex; justify-content:space-around; gap:8px; font-size:.8rem; color:var(--ink-2); }
 #net-summary b { display:block; color:var(--ink); font:600 1.7rem var(--f-display); }
 #net-plot { position:relative; height:440px; border-radius:14px; background:radial-gradient(ellipse at center,var(--dot-soft),transparent 70%),var(--bg); overflow:hidden; }
-#net-controls { display:flex; align-items:center; gap:6px; margin-bottom:10px; }
+#net-controls { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:10px; }
 #net-controls strong { margin-right:auto; font-size:.84rem; }
 #net-controls output { min-width:4em; text-align:center; font-variant-numeric:tabular-nums; font-size:.84rem; }
 #net-controls .btn { min-width:40px; height:40px; justify-content:center; padding:0 10px; }
@@ -380,7 +400,6 @@ button.net-node:hover span,button.net-node:focus-visible span { text-decoration:
 .net-all .net-node.peek { z-index:4; }
 .net-all .net-node span small { display:block; font-size:.76rem; color:var(--ink-2); margin-top:3px; }
 @media(max-width:760px) {
-  #net-controls { flex-wrap:wrap; }
   #net-expand { flex:1; }
 }
 .net-all .net-node.near-left span { left:0; }
@@ -388,7 +407,6 @@ button.net-node:hover span,button.net-node:focus-visible span { text-decoration:
 .net-all .net-node.near-bottom span { bottom:calc(100% + 6px); top:auto; }
 @media(max-width:600px) {
   #net-modes .btn { font-size:.8rem; padding:0 8px; }
-  #net-controls { flex-wrap:wrap; }
   #net-size { flex-basis:100%; }
   #network-section.all-links #net-plot { height:65vh; min-height:460px; }
 }
@@ -994,7 +1012,7 @@ header { justify-content:space-between; }
         <div id="net-summary" aria-live="polite"></div>
       </div>
       <div class="net-tools">
-        <label class="field">Find a path to<select id="net-target"></select></label>
+        <label class="field">Explore a relationship with<select id="net-target"></select></label>
         <label class="field">Minimum shared incidents per link<select id="net-min"><option>1</option><option>5</option><option>10</option><option>25</option><option>50</option><option>100</option></select></label>
       </div>
       <div id="net-path" aria-live="polite" hidden></div>
@@ -1007,7 +1025,8 @@ header { justify-content:space-between; }
           <div id="net-controls" role="group" aria-label="Graph controls">
             <strong>Shared incidents</strong>
             <span id="net-size" hidden></span>
-            <label id="net-group-control" hidden><input id="net-group" type="checkbox" checked>Group by strongest ties</label>
+            <label id="net-group-control" hidden><input id="net-group" type="checkbox" checked>Group agencies</label>
+            <select id="net-method" aria-label="Agency grouping" hidden><option value="ties">Strongest ties</option><option value="community">Communities</option></select>
             <button class="btn" data-zoom="out" aria-label="Zoom out">−</button>
             <output aria-label="Graph zoom">100%</output>
             <button class="btn" data-zoom="in" aria-label="Zoom in">+</button>
@@ -1016,6 +1035,7 @@ header { justify-content:space-between; }
           </div>
           <div id="net-caption" role="status"></div>
           <button class="btn" id="net-skip">Skip to connection list</button>
+          <p id="net-community" class="note-sm" hidden></p>
           <div id="net-plot" tabindex="0" aria-describedby="net-guide" role="group" aria-label="Up to six strongest agency connections"></div>
           <div class="net-key"><span style="--kind:var(--c1)">Police</span><span style="--kind:var(--c3)">Fire</span><span style="--kind:var(--c2)">EMS</span><span style="--kind:var(--muted)">Other</span></div>
           <p id="net-guide" class="note-sm">Drag a circle to move it or the background to pan. Select an agency to refocus, or a line’s count to inspect the pair. Scroll or pinch to zoom.</p>
@@ -1032,7 +1052,7 @@ header { justify-content:space-between; }
         <p>Reports with the same call type and reported place within 120 seconds may describe one incident. With only a municipality, the window is five seconds. These matches can be wrong and do not confirm mutual aid or arrival on scene.</p>
         <p>Each agency pair counts once per inferred incident. Three agencies create three pairs, so the rows can add up to more than the focus agency’s shared incidents. Both agencies must match the place, time and call filters. Responder filters choose the focus only. Selecting another agency updates the site’s agency filter.</p>
         <p>Larger circles mean more dispatches. Line width and labels show inferred shared incidents. With the graph focused, use the arrow keys to pan, + and − to zoom, and 0 to reset.</p>
-        <p>Groups follow the partner with the most inferred shared incidents under the current filters. Ties are broken alphabetically. Agencies whose chains reach the same pair appear together. Groups do not imply official service areas or mutual aid.</p>
+        <p>In Communities, groups form where agencies share more incidents than expected from their overall connection totals. The graph merges groups that most improve weighted modularity. Each group is named for its agency with the most internal connections by weight. In Strongest ties, groups follow the partner with the most inferred shared incidents under the current filters. Ties are broken alphabetically. Agencies whose chains reach the same pair appear together. Groups do not imply official service areas or mutual aid.</p>
         <p>Path search uses all links, including those outside the diagram. It shows one route with the fewest links above your chosen minimum, counting either direction. The minimum only affects path search and common connections.</p>
         <p>Top six shows the strongest links for the focus agency. Full network shows every agency with matching dispatches and all links between them. The layout reflects connections, not geographic distance. The list includes all connections. Counts reflect available reports only. Reporting changed on July 15, 2025.</p>
       </details>
@@ -1361,7 +1381,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
 
   // ---------- state
   const DEFAULT = { destination:-1, minimum:1, cat: "ALL", type: -1, group: -1, year: -1, agency: -1, unit: -1, place: "", outside: false, date: -1, month: -1, dow: -1, hour: -1 };
-  const st = { ...DEFAULT, fullNetwork:false, grouped:true };
+  const st = { ...DEFAULT, fullNetwork:false, grouped:true, community:false };
   let userMoved = false;
   const cityOK = new Uint8Array(D.cities.length);
   function setPlace(v) {
@@ -2424,6 +2444,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     if (st.agency >= 0) q.set("responder", D.agencyTypes[st.agency]);
     if (st.fullNetwork) q.set("network","all");
     if (st.fullNetwork && !st.grouped) q.set("layout","free");
+    else if (st.fullNetwork && st.community) q.set("layout","community");
     if (st.destination >= 0) {
       q.set("connect",D.agencies[st.destination]);
       if (st.minimum > 1) q.set("minimum",st.minimum);
@@ -2471,6 +2492,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     const ai = D.agencyTypes.indexOf(q.get("responder")); if (ai >= 0) st.agency = ai;
     st.fullNetwork = q.get("network")==="all";
     st.grouped = q.get("layout")!=="free";
+    st.community = q.get("layout")==="community";
     st.destination = D.agencies.indexOf(q.get("connect"));
     if ([5,10,25,50,100].includes(+q.get("minimum"))) st.minimum = +q.get("minimum");
     const ui = D.agencies.indexOf(q.get("agency")); if (ui >= 0) st.unit = ui;
@@ -2922,6 +2944,62 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     const kind = D.agencyKind[u];
     return POLICE.has(kind) ? "var(--c1)" : kind === "FIRE" ? "var(--c3)" : kind === "EMS" ? "var(--c2)" : "var(--muted)";
   };
+  function renderPair(panel, focus, end) {
+    const total = focus.links.get(end.id) || 0;
+    const card = document.createElement("div");
+    card.className = "pair-card";
+    panel.append(card);
+    const names = `${esc(D.agencies[focus.id])} &amp; ${esc(D.agencies[end.id])}`;
+    card.innerHTML = `<h3>${names}</h3><p><b id="pair-total">${fmt(total)}</b> inferred incidents together under these filters. The minimum applies to paths and common connections.</p>`;
+    if (!total) return;
+    const months = pairHistory(R,focus.id,end.id,networkMatch,D.dates);
+    const covered = new Map();
+    D.dates.forEach((iso,d) => {
+      if (!yearOK(d) || !dateOK(d) || !dowOK(d)) return;
+      const key=iso.slice(0,7);
+      covered.set(key,(covered.get(key)||0)+1);
+    });
+    const peak = [...months.keys()].sort((a,b)=>months.get(b).length-months.get(a).length || a.localeCompare(b))[0];
+    const max = months.get(peak).length;
+    const title = key => MONTH_NAMES[+key.slice(5)-1]+" "+key.slice(0,4);
+    const row = year => MON.map((name,i)=>{
+      const key=year+"-"+String(i+1).padStart(2,"0");
+      const n=months.get(key)?.length || 0, days=covered.get(key);
+      const label=title(key)+(days ? ` · ${fmt(n)} shared · ${days} covered days` : " · No covered days in selection");
+      return `<button type="button" data-period="${key}" data-count="${n}" title="${label}" aria-label="${label}" ${days?'aria-pressed="false"':'disabled'}><i style="--height:${n?Math.max(5,100*n/max):0}%"></i>${name}</button>`;
+    }).join("");
+    const years = [...new Set([...covered.keys()].map(k=>k.slice(0,4)))].sort();
+    card.insertAdjacentHTML("beforeend",`<p>Peak month · <b>${title(peak)}</b> with ${fmt(max)} shared incidents</p>
+      <div class="pair-grid"><div><strong>Shared incidents by month</strong>
+      <p class="note-sm">Select a month for its call types. Stripes mean no covered days in the selection.</p>
+      ${years.map(y=>`<div class="pair-year"><b>${y}</b>${row(y)}</div>`).join("")}</div>
+      <div class="pair-detail" aria-live="polite"></div></div>
+      <p class="note-sm">Totals depend on report coverage. Newer reports omit traffic stops and premise checks. Each incident uses the earliest matching dispatch for this pair.</p>`);
+    const detail=card.querySelector(".pair-detail");
+    function select(key) {
+      const types = key ? months.get(key)||[] : [...months.values()].flat();
+      const counts=new Map();
+      for (const t of types) counts.set(t,(counts.get(t)||0)+1);
+      for (const btn of card.querySelectorAll("[data-period]:enabled"))
+        btn.setAttribute("aria-pressed",String(btn.dataset.period===key));
+      const days=key ? covered.get(key) : [...covered.values()].reduce((a,b)=>a+b,0);
+      const top=[...counts].sort((a,b)=>b[1]-a[1] || a[0]-b[0]).slice(0,4);
+      detail.innerHTML=`<strong>${key?title(key):"All selected dates"}</strong>
+        <p>${fmt(types.length)} shared · ${fmt(days)} covered ${days===1?"day":"days"}</p>
+        ${top.length?"Most frequent call types":""}
+        ${top.map(([t,n])=>`<div class="pair-type"><span>${esc(D.types[t][0])}</span><b>${fmt(n)}</b></div>`).join("")}
+        ${key?'<button type="button" class="btn" data-all-months>All selected dates</button>':""}`;
+    }
+    card.onclick = e => {
+      const btn=e.target.closest("[data-period]");
+      if (btn) select(btn.dataset.period);
+      if (e.target.closest("[data-all-months]")) {
+        card.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+        select(null);
+      }
+    };
+    select(null);
+  }
   function renderPath(nodes, focus) {
     const target = $("net-target");
     const options = nodes.filter(n => n.dispatches && n !== focus)
@@ -2942,12 +3020,13 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
       .sort(([a,x],[b,y]) => Math.min(y,end.links.get(b))-Math.min(x,end.links.get(a)));
     const route = path.map((id,i) => (i ? `<span class="net-hop">${fmt(nodes[path[i-1]].links.get(id))} shared</span>` : "") + badge(id)).join("");
     const heading = path.length === 2 ? "Direct connection" : path.length ? `Shortest path · ${path.length-1} links` : "No path meets this minimum";
-    panel.innerHTML = `<div class="net-result"><strong>${heading}</strong><button class="btn" id="net-clear">Clear path</button></div>
+    panel.innerHTML = `<div class="net-result"><strong>${heading}</strong><button class="btn" id="net-clear">Clear pair</button></div>
       ${route ? `<div class="net-route">${route}</div>` : ""}
       <p>${path.length ? "Each link counts inferred incidents for that pair. Separate links can come from different events." : "Try a smaller minimum or broader filters."}</p>
       ${via.length ? `<details><summary>${fmt(via.length)} agencies connected to both</summary>
         <p>Counts show shared incidents with ${esc(D.agencies[focus.id])} first and ${esc(D.agencies[end.id])} second. Select a row to change focus.</p>
         <div class="net-common">${via.map(([id,n]) => `<button class="net-row" data-partner="${id}" style="--kind:${networkColor(id)}"><i></i><span>${esc(D.agencies[id])}</span><b>${fmt(n)} / ${fmt(end.links.get(id))}</b></button>`).join("")}</div></details>` : ""}`;
+    renderPair(panel,focus,end);
   }
   let networkView;
   function changePath(destination, minimum) {
@@ -3002,10 +3081,10 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     clearLink();
     const plot = $("net-plot");
     const aspect = plot.clientWidth<550 ? .43 : plot.clientWidth<950 ? 1 : 1.7;
-    const key = JSON.stringify([st.grouped,st.grouped ? aspect : 0,st.place,st.year,st.month,st.date,st.dow,st.hour,st.type,st.group,st.cat]);
+    const key = JSON.stringify([st.grouped,st.community,st.grouped ? aspect : 0,st.place,st.year,st.month,st.date,st.dow,st.hour,st.type,st.group,st.cat]);
     let layer = plot.querySelector(".net-all");
     if (!layer || layer.dataset.scope !== key) {
-      const {points,pairs,blocks=[]} = networkOverview(nodes,st.grouped ? D.agencies : null,aspect);
+      const {points,pairs,blocks=[]} = networkOverview(nodes,st.grouped ? D.agencies : null,aspect,networkView.communities);
       if (!points.length) {
         plot.innerHTML = '<div class="net-empty">No matching dispatches</div>';
         $("net-size").textContent = "0 agencies";
@@ -3019,7 +3098,8 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
       const zones = blocks.map(g => {
         const label = g.anchors.length ? g.anchors.map(nickname).join(" + ") : "No shared incidents";
         const title = g.anchors.length ? g.anchors.map(id=>D.agencies[id]).join(" + ") : label;
-        return `<div class="net-zone" data-group="${g.members[0].group}" style="left:${g.x}%;top:${g.y}%;width:${g.w}%;height:${g.h}%"><button aria-label="Zoom to ${esc(title)}" title="Zoom to ${esc(title)}">${esc(label)}</button></div>`;
+        const suffix = st.community ? " · " + g.members.length : "";
+        return `<div class="net-zone" data-group="${g.members[0].group}" style="left:${g.x}%;top:${g.y}%;width:${g.w}%;height:${g.h}%"><button aria-label="Zoom to ${esc(title)}" title="Zoom to ${esc(title)}">${esc(label)}${suffix}</button></div>`;
       });
       const circles = points.map(({id,x,y,bounds}) => {
         const n=nodes[id], name=esc(D.agencies[id]);
@@ -3105,6 +3185,10 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     syncUrl();
   }
   $("net-full").onclick = () => switchNetwork(true);
+  $("net-method").onchange = e => {
+    st.community = e.target.value === "community";
+    switchNetwork(true);
+  };
   $("net-group").onchange = e => {
     st.grouped = e.target.checked;
     switchNetwork(true);
@@ -3137,13 +3221,14 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     return "Line labels count shared incidents. Hover over or tap a line to see both agencies. " + (st.grouped ? "Select a group heading to see names. Zoom in for more labels. Faint lines connect groups. " : "") + "Hover or tap an agency to trace its links. Drag to rearrange. Click the graph before scrolling to zoom, or pinch on touchscreens." +
       (document.fullscreenElement ? "" : " See the ranked connections below.");
   }
+  function networkMatch(i) {
+    const d = R.d[i];
+    return yearOK(d) && dateOK(d) && dowOK(d) && hourOK(R.h[i]) && cityOK[R.c[i]] && typeOK(R.t[i]);
+  }
   function renderNetwork() {
     const all = !st.place && st.year < 0 && st.month < 0 && st.date < 0 && st.dow < 0 &&
       st.hour < 0 && st.type < 0 && st.group < 0 && st.cat === "ALL";
-    const nodes = all && D.network ? publishedNetwork(D.network) : responseNetwork(R, D.agencies.length, i => {
-      const d = R.d[i];
-      return yearOK(d) && dateOK(d) && dowOK(d) && hourOK(R.h[i]) && cityOK[R.c[i]] && typeOK(R.t[i]);
-    });
+    const nodes = all && D.network ? publishedNetwork(D.network) : responseNetwork(R, D.agencies.length, networkMatch);
     const eligible = nodes.filter(n => n.dispatches && (st.agency < 0 || D.agencyKind[n.id] === D.agencyTypes[st.agency]));
     const byName = (a,b) => D.agencies[a].localeCompare(D.agencies[b]);
     const auto = eligible.sort((a,b) => b.shared-a.shared || b.dispatches-a.dispatches || byName(a.id,b.id))[0];
@@ -3152,7 +3237,18 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     const options = nodes.filter(n => n.dispatches || n.id === st.unit).sort((a,b) => byName(a.id,b.id));
     picker.replaceChildren(opt(-1,"Automatic · most shared incidents"), ...options.map(n => opt(n.id,D.agencies[n.id])));
     picker.value = String(st.unit);
-    networkView = {nodes, focus};
+    const showCommunities = st.fullNetwork && st.grouped && st.community;
+    const communities = showCommunities ? agencyCommunities(nodes) : null;
+    networkView = {nodes, focus, communities};
+    $("net-method").hidden = !st.fullNetwork || !st.grouped;
+    $("net-method").value = st.community ? "community" : "ties";
+    $("net-community").hidden = !showCommunities;
+    if (communities) {
+      const members = communities.get(focus?.id);
+      const count = new Set(communities.values()).size;
+      $("net-community").textContent = `${count} ${count===1?"community":"communities"} · Groups use all shared incident counts. ` +
+        (members ? `${D.agencies[focus.id]} belongs to the ${D.agencies[members[0]]} group of ${members.length} agencies.` : "Agencies without shared incidents are shown separately.");
+    }
     renderPath(nodes,focus);
     const links = focus ? [...focus.links].sort(([a,x],[b,y]) => y-x || byName(a,b)) : [];
     const metrics = [[focus?.dispatches || 0,"Dispatches"],[focus?.shared || 0,"Shared incidents"],[links.length,"Connections"]];

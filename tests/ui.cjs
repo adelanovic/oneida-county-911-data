@@ -289,6 +289,15 @@ async function main() {
       toggle.click();
       return grouped && free && document.querySelector('.net-zone')!==null && document.querySelectorAll('.net-all line').length===original;
     })()`),'Grouped and free layouts retain all connections');
+    assert(await evaluate(`(()=>{
+      const method=document.querySelector('#net-method'), count=document.querySelectorAll('.net-all line').length;
+      method.value='community'; method.dispatchEvent(new Event('change'));
+      const ok=!method.hidden && new URL(location.href).searchParams.get('layout')==='community' &&
+        !document.querySelector('#net-community').hidden && document.querySelectorAll('.net-zone').length>1 &&
+        document.querySelectorAll('.net-all line').length===count;
+      method.value='ties'; method.dispatchEvent(new Event('change'));
+      return ok;
+    })()`),'Community layout keeps the complete network');
     await evaluate(`document.querySelector('.net-zone button').click()`);
     await delay(120);
     assert(await evaluate(`document.querySelectorAll('.net-names span').length>0`),'Group selection labels agencies');
@@ -369,6 +378,16 @@ async function main() {
     assert(new URL(pair[0]).searchParams.has('connect'));
     await navigate(pair[0]);
     assert(await evaluate(`document.querySelector('#net-path').innerText.includes('Direct connection')`));
+    assert(await evaluate(`(()=>{
+      const months=[...document.querySelectorAll('.pair-year button:enabled')];
+      const total=Number(document.querySelector('#pair-total').textContent.replaceAll(',',''));
+      if (!total || months.reduce((n,m)=>n+Number(m.dataset.count),0)!==total) return false;
+      const active=months.find(m=>Number(m.dataset.count)>0);
+      active.click();
+      const selected=active.getAttribute('aria-pressed')==='true' && !!document.querySelector('.pair-type');
+      document.querySelector('[data-all-months]').click();
+      return selected && !document.querySelector('.pair-year [aria-pressed=true]');
+    })()`),'Monthly incidents reconcile with the selected link and allow drill-down');
     await evaluate(`document.querySelector('#net-clear').click()`);
     assert(await evaluate(`document.querySelector('#net-path').hidden && !location.search.includes('connect=')`));
     await navigate();
