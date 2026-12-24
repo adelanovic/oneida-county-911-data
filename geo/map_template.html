@@ -906,7 +906,7 @@ header { justify-content:space-between; }
 
 <div id="load-status" role="status" style="position:fixed;top:16px;right:16px;z-index:10000;padding:16px;box-sizing:border-box;max-width:calc(100vw - 32px);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px">
   <span id="load-message">Loading dispatch records…</span>
-  <button id="load-retry" type="button" hidden onclick="location.reload()">Try again</button>
+  <button id="load-retry" type="button" hidden>Try again</button>
 </div>
 <noscript>This map needs JavaScript to load dispatch records.</noscript>
 <div class="app" inert aria-busy="true">
@@ -1281,6 +1281,7 @@ header { justify-content:space-between; }
 <script id="data" type="application/json">__DATA__</script>
 <script>__DATA_LOADER__</script>
 <script>
+document.getElementById("load-retry").addEventListener("click", () => location.reload());
 (async () => {
   const D = await window.loadOneidaData();
   window.oneidaData = D;
@@ -1301,6 +1302,13 @@ header { justify-content:space-between; }
   const fmt = n => n.toLocaleString("en-US");
   const fmt1 = n => n >= 100 ? fmt(Math.round(n)) : n >= 10 ? n.toFixed(1) : n.toFixed(2);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  // Data-supplied links open only when they are plain HTTPS; anything else stays as text.
+  const sourceLink = (url, text) => {
+    let safe = null;
+    try { safe = new URL(url); } catch {}
+    return safe?.protocol === "https:" && !safe.username && !safe.password
+      ? `<a href="${esc(safe.href)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text);
+  };
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const titleCase = s => s.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
   const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2508,7 +2516,14 @@ header { justify-content:space-between; }
   };
 
   // ---------- downloads (CSV of the current view)
-  const csvCell = v => { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+  const csvCell = value => {
+    let text = String(value ?? "");
+    // Keep signed decimal coordinates numeric while guarding spreadsheet formula prefixes.
+    if (typeof value === "string" && /^\s*[=+@-]/.test(text) && !/^[+-]\d+(?:\.\d+)?$/.test(text)) {
+      text = "'" + text;
+    }
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
   function saveCsv(name, rows) {
     const blob = new Blob(["﻿" + rows.map(r => r.map(csvCell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
@@ -3561,7 +3576,7 @@ header { justify-content:space-between; }
     const event = weatherByDate.get(date); if (!event) return;
     let actionTaken = false;
     const content = document.createElement("div");
-    content.innerHTML = `<p>${esc(event.summary)}</p><p><a href="${esc(event.source_url)}" target="_blank" rel="noopener noreferrer">${esc(event.source_title)}</a></p><p>Dispatch counts describe activity recorded on these dates. They do not establish that every dispatch was caused by the weather. Place, responder, call-type, weekday and hour filters remain applied.</p>`;
+    content.innerHTML = `<p>${esc(event.summary)}</p><p>${sourceLink(event.source_url, event.source_title)}</p><p>Dispatch counts describe activity recorded on these dates. They do not establish that every dispatch was caused by the weather. Place, responder, call-type, weekday and hour filters remain applied.</p>`;
     for (const iso of event.dates) {
       const d = D.dates.indexOf(iso), available = d >= 0 && yearOK(d) && monthOK(d) && dowOK(d);
       const count = available ? lastDateN?.[d] || 0 : 0;
@@ -3990,7 +4005,7 @@ header { justify-content:space-between; }
     $("surge-report-warning").hidden = !(dateHasNewReport(dateIdx.get(surge.date)) || refs.some(dateHasNewReport));
     $("surge-seek").value = j; $("surge-seek").setAttribute("aria-valuetext", surgeRange(j)); $("surge-clock").textContent = surgeRange(j);
     const event = weatherByDate.get(surge.date);
-    $("surge-context").innerHTML = event ? `${esc(event.title)} · <a href="${esc(event.source_url)}" target="_blank" rel="noopener noreferrer">NWS account</a>` : "";
+    $("surge-context").innerHTML = event ? `${esc(event.title)} · ${sourceLink(event.source_url, "NWS account")}` : "";
     $("surge-kpis").innerHTML = `<div><strong>${fmt(rows.length)}</strong><span>Dispatches that day</span><small>${esc(dateLabel(surge.date))}</small></div><div><strong>${mean == null ? "—" : fmt1(mean)}</strong><span>Reference daily average</span><small>${comparable && mean > 0 ? `${fmt1(rows.length / mean)}× reference mean` : comparable ? "Reference mean is zero; no ratio" : "Insufficient reference dates"}</small></div><div><strong>${fmt(totals[data.peak])}</strong><span>${rows.length ? "Busiest 15 minutes" : "No matching dispatches on this date"}</span><small>${rows.length ? surgeRange(data.peak) : ""}</small></div>`;
     $("surge-kpis").dataset.total = rows.length; $("surge-kpis").dataset.referenceMean = mean ?? "";
     $("surge-reference").textContent = `Reference: ${refs.length} nearby ${DOW_LONG[dateDow[data.d]]}s with the same report format.${!comparable ? " Comparison unavailable (minimum 4 dates)." : refs.length < 8 ? " Small sample." : ""}`;

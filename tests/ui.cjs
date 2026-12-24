@@ -184,6 +184,8 @@ async function main() {
         const job = pending.get(message.id);
         if (job) { pending.delete(message.id); message.error ? job.reject(new Error(JSON.stringify(message.error))) : job.resolve(message.result); }
       } else if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
+      else if (message.method === 'Log.entryAdded' && message.params.entry.source === 'security') errors.push(message.params.entry.text);
+      else if (message.method === 'Audits.issueAdded' && message.params.issue.code === 'ContentSecurityPolicyIssue') errors.push(JSON.stringify(message.params.issue.details));
     };
     send = (method, params = {}) => new Promise((resolve, reject) => {
       const id = ++sequence;
@@ -219,6 +221,9 @@ async function main() {
     }
     await send('Page.enable');
     await send('Runtime.enable');
+    // Anything the content policy blocks counts as a page error, on every page visited below.
+    await send('Log.enable');
+    await send('Audits.enable');
     await send('Network.enable');
     await send('Network.setBlockedURLs', { urls: ['*fonts.googleapis.com*', '*fonts.gstatic.com*', '*cdnjs.cloudflare.com*'] });
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -1819,10 +1824,32 @@ async function main() {
     console.log('PASS: shell appears while data loads; failed downloads show a working retry without enabling incomplete controls');
 
     await send('Network.setBlockedURLs', { urls: ['*fonts.googleapis.com*','*fonts.gstatic.com*','*cdnjs.cloudflare.com*','*assets/*'] });
+    const blockedByPolicy = `(async()=>{
+      const blocked=[];document.addEventListener('securitypolicyviolation',e=>blocked.push(e.effectiveDirective));
+      const holder=document.createElement('div');
+      holder.innerHTML='<img src="data:," onerror="window.policyBroken=1"><img src="https://example.invalid/x.png">';
+      const script=document.createElement('script');script.textContent='window.policyBroken=1';
+      document.body.append(holder,script);
+      await fetch('https://example.invalid/').catch(()=>{});
+      await new Promise(resolve=>setTimeout(resolve,300));
+      holder.remove();script.remove();
+      return {ran:!!window.policyBroken,blocked:[...new Set(blocked)].sort()};
+    })()`;
+    const policyWorks = async name => {
+      assert.deepEqual(errors, []);
+      const result = await evaluate(blockedByPolicy);
+      assert(!result.ran, name + ' must not run injected code');
+      assert.deepEqual(result.blocked, ['connect-src','img-src','script-src-attr','script-src-elem'], name);
+      await delay(100);
+      assert(errors.length, 'Blocked content must reach the error check');
+      errors.length = 0; // The probes above are reported as errors on purpose.
+    };
+    await policyWorks('Hosted page');
     await navigate(pathToFileURL(path.resolve(__dirname, '../output/map/oneida_911_map.html')).href);
     assert.equal(await evaluate(`document.querySelector('#total').textContent`),fmt(expected.total));
     assert(await evaluate(`window.oneidaData.records.z instanceof Uint32Array && !document.querySelector('.app').inert`));
-    assert.deepEqual(errors, []);
+    await policyWorks('Offline copy');
+    console.log('PASS: content policy blocks injected scripts, handlers and outside requests; page code runs without violations');
     console.log('PASS: standalone map initializes from a local file with all external data assets blocked');
     console.log('Review screenshots: ' + profile);
   } finally {

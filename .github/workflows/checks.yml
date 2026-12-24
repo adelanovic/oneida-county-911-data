@@ -16,12 +16,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - run: python -m pip install -r requirements.txt cryptography==51.0.1
+      - name: Check that the lock matches the reviewed pins
+        run: python -I -B .github/lock.py
+      - run: |
+          python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.lock
+          python -m pip check
       - name: Run checks without the private archive
         run: |
           node --check tests/ui.cjs
           node tests/data_loader.cjs
           node tests/network.cjs
+          node tests/security.cjs
           test -z "$(git ls-files -- docs)"
           for suite in watchdog recovery daily publication yearly_assets storage location_assignment snapshot report_overlap; do
             python -I -B -m unittest discover -s tests -p "test_${suite}.py"

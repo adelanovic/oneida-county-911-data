@@ -1,0 +1,23 @@
+# Opens pull requests only. Nothing is merged without a review.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+  # Updates the pins in requirements*.txt. The checks then ask for a new requirements-ci.lock;
+  # see .github/DEPENDENCIES.md.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      python:
+        patterns: ['*']

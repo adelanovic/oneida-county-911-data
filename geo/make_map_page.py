@@ -11,6 +11,7 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 SKELETON = '''<!doctype html>
@@ -18,6 +19,7 @@ SKELETON = '''<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="__CSP__">
 <meta name="description" content="Where Oneida County, NY 911 dispatches happened in __YEAR_RANGE__, filterable by call type, town, responder and year.">
 <style>body { margin: 0; } [hidden] { display: none !important; }</style>
 '''
@@ -64,11 +66,47 @@ def year_range(years):
     return str(first) if first == last else f"{first}-{last}"
 
 
+def content_policy(page, connect):
+    """Allow only this page's own inline code, plus Google Fonts.
+
+    The hashes cover the exact text between the tags, so call this after every script and
+    style is in place. Generated style="..." attributes still need 'unsafe-inline'; those
+    cannot run code. GitHub Pages cannot send headers, so frame-ancestors is unavailable.
+    """
+    def hashes(tag):
+        blocks = re.findall(rf"<{tag}>(.*?)</{tag}>", page, re.S)
+        return " ".join("'sha256-" + base64.b64encode(hashlib.sha256(block.encode("utf-8")).digest()).decode() + "'"
+                        for block in blocks)
+    fonts = "https://fonts.googleapis.com"
+    return "; ".join([
+        "default-src 'none'",
+        "script-src " + hashes("script"),
+        # Browsers without style-src-elem fall back to style-src.
+        f"style-src 'unsafe-inline' {fonts}",
+        f"style-src-elem {hashes('style')} {fonts}",
+        "style-src-attr 'unsafe-inline'",
+        "font-src https://fonts.gstatic.com",
+        "img-src data:",
+        "connect-src " + connect,
+        "base-uri 'none'",
+        "form-action 'none'",
+    ])
+
+
+def check_links(data):
+    """Published source links must be plain HTTPS addresses."""
+    for event in data["weatherEvents"]:
+        parts = urlsplit(event["source_url"])
+        if parts.scheme != "https" or not parts.hostname or "@" in parts.netloc:
+            raise ValueError("Unsafe source link: " + event["source_url"])
+
+
 def main():
     leaflet_css = Path(sys.argv[1]).read_text(encoding="utf-8")
     leaflet_js = (ROOT / "geo/vendor/leaflet-1.9.4.js").read_text(encoding="utf-8")
     loader = (ROOT / "geo/data_loader.js").read_text(encoding="utf-8")
     data = json.loads((ROOT / "geo/map_data.json").read_text(encoding="utf-8"))
+    check_links(data)
     template = (ROOT / "geo/map_template.html").read_text(encoding="utf-8")
     template = template.replace("__LEAFLET_CSS__", leaflet_css).replace("__LEAFLET_JS__", leaflet_js).replace("__DATA_LOADER__", loader)
     template = template.replace("__NETWORK__", (ROOT / "geo/network.js").read_text(encoding="utf-8"))
@@ -93,10 +131,13 @@ def main():
     bootstrap = {"formatVersion": 2, "recordsUrls": urls,
                  "metadataUrl": asset("metadata.json", json.dumps(metadata, separators=(",", ":")).encode("utf-8"))}
 
-    for path, payload in [(ROOT / "docs/index.html", bootstrap),
-                          (ROOT / "output/map/oneida_911_map.html", data)]:
-        embedded = json.dumps(payload, separators=(",", ":")).replace("</", r"<\/")
-        page = SKELETON.replace("__YEAR_RANGE__", year_range(data["years"])) + template.replace("__DATA__", embedded) + "\n</html>\n"
+    shell = SKELETON.replace("__YEAR_RANGE__", year_range(data["years"])) + template + "\n</html>\n"
+    # The offline copy embeds its data, so it never needs a connection for it.
+    for path, payload, connect in [(ROOT / "docs/index.html", bootstrap, "'self'"),
+                                   (ROOT / "output/map/oneida_911_map.html", data, "'none'")]:
+        # JSON.parse restores "<"; the HTML parser never sees a tag or comment inside the data.
+        embedded = json.dumps(payload, separators=(",", ":")).replace("<", r"\u003c")
+        page = shell.replace("__CSP__", content_policy(shell, connect)).replace("__DATA__", embedded)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(page, encoding="utf-8")
         print(f"{path}: {path.stat().st_size / 1e6:.2f} MB")
