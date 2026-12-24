@@ -154,15 +154,17 @@ async function main() {
   const browserPath = process.env.BROWSER_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'oneida-ui-'));
   const browser = spawn(browserPath, ['--headless=new', '--disable-gpu', '--disable-extensions', '--no-first-run',
-    '--remote-debugging-port=19229', `--user-data-dir=${profile}`, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
-  let spawnError;
+    '--remote-debugging-port=19229', `--user-data-dir=${profile}`, 'about:blank'], { windowsHide: true, stdio: ['ignore','ignore','pipe'] });
+  let spawnError, startupLog = '';
+  browser.stderr.on('data', chunk => { startupLog = (startupLog + chunk).slice(-1200); });
   browser.on('error', error => { spawnError = error; });
   let ws, send;
   const watchdog = setTimeout(() => { console.error('Browser regression check timed out'); browser.kill(); process.exitCode = 1; ws?.close(); }, process.env.GITHUB_ACTIONS ? 900000 : 300000);
   try {
     let target;
-    for (let attempt = 0; attempt < 80; attempt++) {
+    for (let attempt = 0; attempt < 225; attempt++) {
       if (spawnError) throw spawnError;
+      if (browser.exitCode !== null) throw new Error('Browser exited during startup ' + browser.exitCode + ' ' + startupLog);
       try {
         const tabs = await (await fetch('http://127.0.0.1:19229/json/list')).json();
         target = tabs.find(t => t.url === 'about:blank');
@@ -170,7 +172,7 @@ async function main() {
       } catch (_) {}
       await delay(200);
     }
-    assert(target, 'Headless browser did not start; set BROWSER_PATH or allow browser execution');
+    assert(target, 'Browser startup timed out. ' + startupLog);
     ws = new WebSocket(target.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
     let sequence = 0;
@@ -282,6 +284,10 @@ async function main() {
       toggle.click();
       return grouped && free && document.querySelector('.net-zone')!==null && document.querySelectorAll('.net-all line').length===original;
     })()`),'Grouped and free layouts retain all connections');
+    await evaluate(`document.querySelector('.net-zone button').click()`);
+    await delay(120);
+    assert(await evaluate(`document.querySelectorAll('.net-names span').length>0`),'Group selection labels agencies');
+    await evaluate(`document.querySelector('#net-controls [data-zoom="reset"]').click()`);
     assert(await evaluate(`!!document.querySelector('.net-all')`));
     assert(await evaluate(`(()=>{
       const plot=document.querySelector('#net-plot');

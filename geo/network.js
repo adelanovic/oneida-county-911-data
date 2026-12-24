@@ -62,6 +62,7 @@ function networkCanvas(plot, controls) {
   function paint() {
     layer.style.transform = `translate(${tx}px,${ty}px) scale(${zoom})`;
     if (maxZoom > 3) layer.style.setProperty("--shrink", 1/Math.sqrt(zoom));
+    layer.refreshNames?.(zoom);
     readout.textContent = Math.round(zoom*100) + "%";
     controls.querySelector('[data-zoom="in"]').disabled = zoom >= maxZoom;
     controls.querySelector('[data-zoom="out"]').disabled = zoom <= .6;
@@ -87,18 +88,30 @@ function networkCanvas(plot, controls) {
   }
   function reset() {
     zoom = 1;
+    layer.labelGroup = null;
     tx = ty = 0;
     for (const n of nodes) { n.x = n.startX; n.y = n.startY; }
     layout();
     paint();
   }
   function scale(factor, x=plot.clientWidth/2, y=plot.clientHeight/2) {
+    layer.labelGroup = null;
     const next = limit(zoom*factor,.6,maxZoom);
     tx = x-(x-tx)*next/zoom;
     ty = y-(y-ty)*next/zoom;
     zoom = next;
     paint();
   }
+  plot.addEventListener("click", e => {
+    const zone=e.target.closest(".net-zone");
+    if (!zone || !layer) return;
+    const w=parseFloat(zone.style.width)/100, h=parseFloat(zone.style.height)/100;
+    layer.labelGroup = zone.dataset.group;
+    zoom=Math.min(maxZoom,1/w,1/h);
+    tx=plot.clientWidth*(.5-zoom*(parseFloat(zone.style.left)/100+w/2));
+    ty=plot.clientHeight*(.5-zoom*(parseFloat(zone.style.top)/100+h/2));
+    paint();
+  });
   controls.addEventListener("click", e => {
     const action = e.target.closest("[data-zoom]")?.dataset.zoom;
     if (!layer || !action) return;
@@ -124,6 +137,7 @@ function networkCanvas(plot, controls) {
   // Separate hit testing avoids overlapping transparent buttons in dense clusters.
   let nearby;
   plot.addEventListener("pointerdown", e => {
+    if (e.target.closest(".net-zone")) { moved=false; nearby=null; return; }
     if (!layer || e.button !== 0 || pointers.size >= 2) return;
     const target = e.target.closest(".net-node,.net-edge");
     nearby = null;
@@ -161,7 +175,9 @@ function networkCanvas(plot, controls) {
       point.node.x = limit(point.node.x+100*dx/(zoom*plot.clientWidth),left,right);
       point.node.y = limit(point.node.y+100*dy/(zoom*plot.clientHeight),top,bottom);
       layout(point.node);
+      layer.refreshNames?.(zoom);
     } else {
+      layer.labelGroup = null;
       tx += dx; ty += dy; paint();
     }
     point.x=e.clientX; point.y=e.clientY;
@@ -184,7 +200,7 @@ function networkCanvas(plot, controls) {
   plot.addEventListener("keydown", e => {
     if (!layer || e.ctrlKey || e.metaKey || e.altKey) return;
     const pan = {ArrowLeft:[32,0],ArrowRight:[-32,0],ArrowUp:[0,32],ArrowDown:[0,-32]}[e.key];
-    if (pan) { tx+=pan[0]; ty+=pan[1]; paint(); }
+    if (pan) { layer.labelGroup = null; tx+=pan[0]; ty+=pan[1]; paint(); }
     else if (e.key==="+" || e.key==="=") scale(1.25);
     else if (e.key==="-") scale(.8);
     else if (e.key==="0") reset();
@@ -340,4 +356,51 @@ function groupAgencies(points, nodes, names, aspect) {
   }
   if (blocks.length) place(blocks,0,0,100,100);
   return blocks;
+}
+
+// Fit names in screen pixels, so they stay readable while zooming. Never cover
+// another circle, a group heading or an already placed label.
+function networkNames(plot, layer, agencies, ids) {
+  const output = plot.querySelector(".net-names");
+  const frame = plot.getBoundingClientRect();
+  const placed = [], elements = new Map();
+  for (const el of layer.querySelectorAll(".net-node")) {
+    const rect=el.getBoundingClientRect();
+    elements.set(+el.dataset.partner,rect);
+    placed.push(rect);
+  }
+  for (const el of layer.querySelectorAll(".net-zone button,.net-node span")) {
+    const rect=el.getBoundingClientRect();
+    if (rect.width) placed.push(rect);
+  }
+  const labels = document.createDocumentFragment();
+  const ctx = document.createElement("canvas").getContext("2d");
+  ctx.font = "600 12px system-ui";
+  for (const id of ids) {
+    const r=elements.get(id);
+    if (!r || r.right<frame.left || r.left>frame.right || r.top>frame.bottom || r.bottom<frame.top) continue;
+    const cx=r.left+r.width/2, cy=r.top+r.height/2;
+    const name=agencies[id];
+    const short=name.replace(/ Fire Department$/," FD").replace(/ Police Department$/," PD")
+      .replace("Oneida County Sheriff's Office","County Sheriff").replace("New York State Police","State Police");
+    for (const text of new Set([name,short])) {
+      const width=Math.ceil(ctx.measureText(text).width)+14, height=22;
+      const choices=[[cx-width/2,r.bottom+5],[cx-width/2,r.top-height-5],
+        [r.right+5,cy-height/2],[r.left-width-5,cy-height/2]];
+      const location=choices.find(([x,y]) => x>=frame.left+2 && x+width<=frame.right-2 &&
+        y>=frame.top+2 && y+height<=frame.bottom-2 &&
+        placed.every(b => x>b.right+2 || x+width<b.left-2 || y>b.bottom+2 || y+height<b.top-2));
+      if (!location) continue;
+      const [left,top]=location;
+      placed.push({left,top,right:left+width,bottom:top+height});
+      const tag=document.createElement("span");
+      tag.textContent=text;
+      tag.dataset.agency=id;
+      tag.style.left=(left-frame.left)+"px";
+      tag.style.top=(top-frame.top)+"px";
+      labels.append(tag);
+      break;
+    }
+  }
+  output.replaceChildren(labels);
 }
