@@ -351,6 +351,10 @@ button.net-node:hover span,button.net-node:focus-visible span { text-decoration:
   .net-node span { font-size:.71rem; padding:3px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
   .net-edge { font-size:.69rem; padding:3px 4px; }
 }
+#net-caption { font-size:.85rem; margin-bottom:8px; color:var(--ink-2); }
+#net-caption:empty { display:none; }
+#net-skip:not(:focus) { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); }
+#net-stage:fullscreen #net-skip { display:none; }
 #net-modes { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 #net-modes [aria-pressed=true] { color:var(--panel); background:var(--ink); border-color:var(--ink); }
 #net-size { font-size:.85rem; color:var(--ink-2); font-variant-numeric:tabular-nums; }
@@ -975,6 +979,8 @@ header { justify-content:space-between; }
             <button class="btn" data-zoom="reset">Reset view</button>
             <button class="btn" id="net-expand">Full screen</button>
           </div>
+          <div id="net-caption" role="status"></div>
+          <button class="btn" id="net-skip">Skip to connection list</button>
           <div id="net-plot" tabindex="0" aria-describedby="net-guide" role="group" aria-label="Up to six strongest agency connections"></div>
           <div class="net-key"><span style="--kind:var(--c1)">Police</span><span style="--kind:var(--c3)">Fire</span><span style="--kind:var(--c2)">EMS</span><span style="--kind:var(--muted)">Other</span></div>
           <p id="net-guide" class="note-sm">Drag a circle to move it or the background to pan. Select an agency to refocus, or a line’s count to inspect the pair. Scroll or pinch to zoom.</p>
@@ -1310,8 +1316,8 @@ header { justify-content:space-between; }
   }
 
   // ---------- state
-  const DEFAULT = { fullNetwork:false, destination:-1, minimum:1, cat: "ALL", type: -1, group: -1, year: -1, agency: -1, unit: -1, place: "", outside: false, date: -1, month: -1, dow: -1, hour: -1 };
-  const st = { ...DEFAULT };
+  const DEFAULT = { destination:-1, minimum:1, cat: "ALL", type: -1, group: -1, year: -1, agency: -1, unit: -1, place: "", outside: false, date: -1, month: -1, dow: -1, hour: -1 };
+  const st = { ...DEFAULT, fullNetwork:false };
   let userMoved = false;
   const cityOK = new Uint8Array(D.cities.length);
   function setPlace(v) {
@@ -2922,7 +2928,7 @@ header { justify-content:space-between; }
         return `<button class="net-node${x<24 ? " near-left" : x>76 ? " near-right" : ""}${y>82 ? " near-bottom" : ""}" data-partner="${id}" title="${desc}" aria-label="${desc}" style="left:${x}%;top:${y}%;--kind:${networkColor(id)};--size:${10+24*Math.sqrt(n.dispatches/max)}px"><i></i><span>${name}</span></button>`;
       });
       const lines = pairs.map(({a,b,count,weight}) =>
-        `<line data-a="${a}" data-b="${b}" data-count="${count}" stroke-width="${.6+weight*.35}" style="--strength:${.105+weight*.05}"><title>${esc(D.agencies[points[a].id])} · ${esc(D.agencies[points[b].id])} · ${fmt(count)} shared incidents</title></line>`);
+        `<line data-a="${a}" data-b="${b}" data-count="${count}" stroke-width="${.6+weight*.35}" style="--strength:${.28+weight*.04}"><title>${esc(D.agencies[points[a].id])} · ${esc(D.agencies[points[b].id])} · ${fmt(count)} shared incidents</title></line>`);
       plot.innerHTML = `<div class="net-layer net-all" data-scope="${esc(key)}"><svg aria-hidden="true">${lines.join("")}</svg>${circles.join("")}</div>`;
       layer = plot.firstElementChild;
       $("net-size").textContent = `${fmt(points.length)} agencies · ${fmt(pairs.length)} connections`;
@@ -2934,8 +2940,8 @@ header { justify-content:space-between; }
         linesByNode[line.dataset.b].push(line);
       }
       let active = -1;
-      function highlight(index) {
-        if (active === index) return;
+      function highlight(index, refresh=false) {
+        if (!refresh && active === index) return;
         buttons[active]?.querySelector("small")?.remove();
         for (const line of linesByNode[active] || []) line.classList.remove("lit");
         for (const line of linesByNode[index] || []) line.classList.add("lit");
@@ -2955,11 +2961,13 @@ header { justify-content:space-between; }
         });
         active = index;
       }
+      layer.refreshLabel = () => highlight(active,true);
       buttons.forEach((button,i) => {
         for (const event of ["pointerenter","focus"]) button.addEventListener(event,()=>highlight(i));
         for (const event of ["pointerleave","blur"]) button.addEventListener(event,()=>highlight(-1));
       });
     }
+    layer.refreshLabel();
     for (const button of layer.querySelectorAll("button")) {
       const selected = +button.dataset.partner === focus?.id;
       button.classList.toggle("net-center",selected);
@@ -2977,17 +2985,29 @@ header { justify-content:space-between; }
   }
   $("net-full").onclick = () => switchNetwork(true);
   $("net-local").onclick = () => switchNetwork(false);
+  $("net-skip").onclick = () => {
+    const list = $("net-list");
+    list.tabIndex = -1;
+    (list.querySelector("button") || list).focus();
+  };
   $("net-expand").hidden = !document.fullscreenEnabled;
   $("net-expand").onclick = async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else await $("net-stage").requestFullscreen();
-    } catch { $("net-expand").hidden = true; }
+    } catch { $("net-caption").hidden = false; $("net-caption").textContent = "Full screen was unavailable. Try again or use the graph zoom controls."; }
   };
   document.addEventListener("fullscreenchange", () => {
     $("net-expand").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
+    $("net-caption").hidden = !document.fullscreenElement;
+    $("net-guide").textContent = graphGuide();
   });
   const localGuide = $("net-guide").textContent;
+  function graphGuide() {
+    if (!st.fullNetwork) return localGuide;
+    return "Hover or tap an agency to trace its links. Drag to rearrange. Click the graph before scrolling to zoom, or pinch on touchscreens." +
+      (document.fullscreenElement ? "" : " See the ranked connections below.");
+  }
   function renderNetwork() {
     const all = !st.place && st.year < 0 && st.month < 0 && st.date < 0 && st.dow < 0 &&
       st.hour < 0 && st.type < 0 && st.group < 0 && st.cat === "ALL";
@@ -3020,7 +3040,10 @@ header { justify-content:space-between; }
     $("net-local").setAttribute("aria-pressed",String(!st.fullNetwork));
     $("net-size").hidden = !st.fullNetwork;
     plot.setAttribute("aria-label",st.fullNetwork ? "All agencies and connections" : "Up to six strongest agency connections");
-    $("net-guide").textContent = st.fullNetwork ? "Hover to trace connections. Select an agency to highlight its links and see counts in the list below. Drag to rearrange, scroll or pinch to zoom." : localGuide;
+    $("net-guide").textContent = graphGuide();
+    $("net-caption").hidden = !document.fullscreenElement;
+    $("net-caption").textContent = focus ? `${D.agencies[focus.id]} · ${fmt(focus.dispatches)} dispatches · ${fmt(focus.shared)} shared incidents · ${links.length} connections` : "No matching agencies";
+    $("net-skip").hidden = !links.length;
     if (st.fullNetwork) return renderOverview(nodes,focus);
     if (!links.length) {
       plot.innerHTML = '<div class="net-empty">No shared incidents to display</div>';
@@ -3052,14 +3075,16 @@ header { justify-content:space-between; }
     st.unit = u;
     if (u >= 0 && D.agencyTypes[st.agency] !== D.agencyKind[u]) st.agency = -1;
     update();
-    if (!st.fullNetwork) $("net-picker").focus({preventScroll:true});
+    if (!st.fullNetwork) $(document.fullscreenElement ? "net-plot" : "net-picker").focus({preventScroll:true});
   }
   $("net-picker").addEventListener("change", e => focusAgency(+e.target.value));
   $("network-section").addEventListener("click", e => {
     const edge = e.target.closest("[data-edge]");
     if (edge) {
       changePath(+edge.dataset.edge, 1);
-      $("net-path").scrollIntoView({block:"nearest"});
+      if (document.fullscreenElement) {
+        $("net-caption").textContent = `${D.agencies[networkView.focus.id]} and ${D.agencies[+edge.dataset.edge]} · ${edge.textContent} shared incidents`;
+      } else $("net-path").scrollIntoView({block:"nearest"});
       return;
     }
     const button = e.target.closest("[data-partner]");

@@ -273,6 +273,16 @@ async function main() {
     assert.equal(new URL(allLinks.url).searchParams.get('network'),'all');
     await navigate(allLinks.url);
     assert(await evaluate(`!!document.querySelector('.net-all')`));
+    assert(await evaluate(`(()=>{
+      const plot=document.querySelector('#net-plot');
+      const partner=plot.querySelector('.net-node:not(.net-center)');
+      partner.focus();
+      partner.click();
+      return partner.classList.contains('net-center') && partner.querySelector('small')?.textContent.includes('dispatches');
+    })()`),'Selected node must refresh its count');
+    await evaluate(`document.querySelector('#reset').click()`);
+    assert(await evaluate(`!!document.querySelector('.net-all')`),'Reset filters preserves full network mode');
+    await navigate(allLinks.url);
     await evaluate(`document.querySelector('#net-local').click()`);
     assert(await evaluate(`document.querySelectorAll('#net-plot line').length===6`));
     console.log('PASS: complete filtered network, shareable view and return to top six');

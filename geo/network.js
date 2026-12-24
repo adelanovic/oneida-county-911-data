@@ -105,18 +105,40 @@ function networkCanvas(plot, controls) {
     if (action === "reset") reset();
     else scale(action === "in" ? 1.25 : .8);
   });
+  // At high zoom Tab can reach nodes outside the clipped viewport.
+  plot.addEventListener("focusin", e => {
+    if (!layer || !e.target.closest(".net-node,.net-edge") || !e.target.matches(":focus-visible")) return;
+    const r = e.target.getBoundingClientRect(), box = plot.getBoundingClientRect();
+    const x = r.left+r.width/2, y = r.top+r.height/2;
+    tx += limit(x,box.left+55,box.right-55)-x;
+    ty += limit(y,box.top+65,box.bottom-85)-y;
+    paint();
+  });
   plot.addEventListener("wheel", e => {
     if (!layer || e.ctrlKey || e.metaKey) return;
+    if (maxZoom>3 && !document.fullscreenElement && !plot.contains(document.activeElement)) return;
     e.preventDefault();
     const rect = plot.getBoundingClientRect();
     scale(Math.exp(-limit(e.deltaY*(e.deltaMode ? 16 : 1),-200,200)*.002),e.clientX-rect.left,e.clientY-rect.top);
   }, {passive:false});
+  // Separate hit testing avoids overlapping transparent buttons in dense clusters.
+  let nearby;
   plot.addEventListener("pointerdown", e => {
     if (!layer || e.button !== 0 || pointers.size >= 2) return;
     const target = e.target.closest(".net-node,.net-edge");
+    nearby = null;
+    if (!target && maxZoom>3) {
+      let nearest = e.pointerType==="touch" ? 18 : 12;
+      for (const n of nodes) {
+        const r = n.el.getBoundingClientRect();
+        const dist = Math.hypot(r.left+r.width/2-e.clientX,r.top+r.height/2-e.clientY);
+        if (dist<nearest) { nearby=n; nearest=dist; }
+      }
+      plot.focus({preventScroll:true});
+    }
     (target || plot).setPointerCapture(e.pointerId);
     moved = pointers.size > 0;
-    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,node:nodes.find(n => n.el===target)});
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,node:nearby || nodes.find(n => n.el===target)});
   });
   plot.addEventListener("pointermove", e => {
     const point = pointers.get(e.pointerId);
@@ -151,6 +173,12 @@ function networkCanvas(plot, controls) {
   for (const event of ["pointerup","pointercancel","lostpointercapture"]) plot.addEventListener(event,release);
   plot.addEventListener("click", e => {
     if (moved && e.detail) { e.stopPropagation(); e.preventDefault(); }
+    else if (nearby && e.detail && !e.target.closest(".net-node")) {
+      const button = nearby.el;
+      nearby = null;
+      e.stopPropagation();
+      button.click();
+    }
   },true);
   plot.addEventListener("keydown", e => {
     if (!layer || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -163,6 +191,7 @@ function networkCanvas(plot, controls) {
     e.preventDefault();
   });
   return function mount() {
+    nearby = null;
     pointers.clear();
     plot.classList.remove("dragging");
     layer = plot.querySelector(".net-layer");
