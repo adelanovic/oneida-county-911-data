@@ -253,6 +253,32 @@ async function main() {
       })()`),page+' panels must line up with filters on desktop');
     }
     await navigate(pageUrl+'?year=2024#network');
+    const graphStart = await evaluate(`(()=>{
+      const plot=document.querySelector('#net-plot');
+      plot.scrollIntoView({block:'center',behavior:'instant'});
+      const r=plot.querySelector('button.net-node').getBoundingClientRect();
+      return {x:r.x+r.width/2,y:r.y+r.height/2,line:plot.querySelector('line').getAttribute('x2'),
+        edge:plot.querySelector('.net-edge').style.left, url:location.href};
+    })()`);
+    const graphDrag = {x:graphStart.x+42,y:graphStart.y+22,button:'left'};
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',x:graphStart.x,y:graphStart.y,button:'left',buttons:1,clickCount:1});
+    await send('Input.dispatchMouseEvent',{type:'mouseMoved',...graphDrag,buttons:1});
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',...graphDrag,clickCount:1});
+    const graphAfter = await evaluate(`(()=>{
+      const plot=document.querySelector('#net-plot'), line=plot.querySelector('line'), label=plot.querySelector('.net-edge');
+      const moved={line:line.getAttribute('x2'),edge:label.style.left,url:location.href};
+      document.querySelector('[data-zoom="in"]').click();
+      const zoom=document.querySelector('#net-controls output').textContent;
+      document.querySelector('[data-zoom="reset"]').click();
+      return {...moved,zoom,reset:line.getAttribute('x2'),count:label.textContent,expected:document.querySelector('#net-list b').textContent};
+    })()`);
+    assert.equal(graphAfter.url,graphStart.url);
+    assert.notEqual(graphAfter.line,graphStart.line);
+    assert.notEqual(graphAfter.edge,graphStart.edge);
+    assert.equal(graphAfter.zoom,'125%');
+    assert.equal(graphAfter.reset,graphStart.line);
+    assert.equal(graphAfter.count,graphAfter.expected);
+    console.log('PASS: dragging moves a node, edge and count without refocusing, zoom and reset work');
     const network = await evaluate(`(()=>{
       const d=window.oneidaData, r=d.records;
       const center=d.agencies.indexOf(document.querySelector('#net-title').textContent);
@@ -272,9 +298,7 @@ async function main() {
     await navigate(network.url);
     assert.equal(await evaluate(`document.querySelector('#net-title').textContent`),network.name);
     const pair = await evaluate(`(()=>{
-      const picker=document.querySelector('#net-target');
-      picker.value=document.querySelector('.net-row').dataset.partner;
-      picker.dispatchEvent(new Event('change'));
+      document.querySelector('.net-edge').click();
       return [location.href,document.querySelectorAll('#net-path .net-stop').length];
     })()`);
     assert.equal(pair[1],2);

@@ -303,10 +303,20 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 #net-summary { display:flex; justify-content:space-around; gap:8px; font-size:.8rem; color:var(--ink-2); }
 #net-summary b { display:block; color:var(--ink); font:600 1.7rem var(--f-display); }
 #net-plot { position:relative; height:440px; border-radius:14px; background:radial-gradient(ellipse at center,var(--dot-soft),transparent 70%),var(--bg); overflow:hidden; }
+#net-controls { display:flex; align-items:center; gap:6px; margin-bottom:10px; }
+#net-controls strong { margin-right:auto; font-size:.84rem; }
+#net-controls output { min-width:4em; text-align:center; font-variant-numeric:tabular-nums; font-size:.84rem; }
+#net-controls .btn { min-width:40px; height:40px; justify-content:center; padding:0 10px; }
+#net-controls .btn:disabled { opacity:.45; cursor:default; }
+#net-plot { container-type:inline-size; cursor:grab; user-select:none; touch-action:none; overflow:clip; }
+.net-layer { position:absolute; inset:0; transform-origin:0 0; }
+.net-edge { position:absolute; z-index:2; transform:translate(-50%,-50%); border:1px solid var(--line); border-radius:14px; padding:3px 7px; color:var(--trend-avg); background:var(--panel); font:600 .78rem/1.25 var(--f-body); font-variant-numeric:tabular-nums; cursor:pointer; box-shadow:0 1px 3px #0001; }
+.net-edge:hover,.net-edge:focus-visible { border-color:var(--dot); color:var(--dot); z-index:3; }
+#net-plot.dragging,#net-plot.dragging * { cursor:grabbing; }
 #net-plot svg { width:100%; height:100%; position:absolute; inset:0; }
 #net-plot line { stroke:var(--dot); opacity:.48; }
-.net-node { position:absolute; transform:translate(-50%,-50%); display:grid; justify-items:center; gap:5px; width:31%; padding:0; background:none; border:0; font:600 .8rem/1.25 var(--f-body); color:var(--ink); }
-.net-node span { position:absolute; top:calc(100% + 6px); max-width:100%; padding:3px 6px; border-radius:6px; background:var(--panel); overflow-wrap:anywhere; }
+.net-node { position:absolute; transform:translate(-50%,-50%); display:grid; justify-items:center; gap:5px; width:var(--size); z-index:1; padding:0; background:none; border:0; font:600 .8rem/1.25 var(--f-body); color:var(--ink); }
+.net-node span { position:absolute; top:calc(100% + 6px); width:max-content; max-width:30cqw; padding:3px 6px; border-radius:6px; background:var(--panel); overflow-wrap:anywhere; }
 .net-node i { display:grid; place-items:center; width:var(--size); height:var(--size); border-radius:50%; background:var(--kind); box-shadow:0 0 0 4px var(--panel); color:white; font:700 .82rem var(--f-body); }
 button.net-node { cursor:pointer; }
 button.net-node:hover span,button.net-node:focus-visible span { text-decoration:underline; color:var(--dot); }
@@ -327,11 +337,19 @@ button.net-node:hover span,button.net-node:focus-visible span { text-decoration:
   .net-layout,.net-top { grid-template-columns:minmax(0,1fr); gap:14px; }
 }
 @media(max-width:520px) {
-  #net-plot { height:390px; }
-  .net-node { font-size:.71rem; }
-  .net-node span { padding:3px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  #net-plot { height:470px; }
+  #net-controls strong { display:none; }
+  #net-controls { justify-content:space-between; }
+  #net-controls .btn { min-width:44px; height:44px; }
+
   #net-summary { font-size:.72rem; }
   #net-summary b { font-size:1.35rem; }
+}
+@container (max-width:560px) {
+  .net-node,.net-node i { width:min(var(--size),10cqw); }
+  .net-node i { height:min(var(--size),10cqw); }
+  .net-node span { font-size:.71rem; padding:3px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  .net-edge { font-size:.69rem; padding:3px 4px; }
 }
 /* ---- daily trend, stand-outs, call mix */
 .wide { grid-column: 1 / -1; }
@@ -903,9 +921,16 @@ header { justify-content:space-between; }
       <div id="net-path" aria-live="polite" hidden></div>
       <div class="net-layout">
         <div>
-          <div id="net-plot" role="group" aria-label="Up to six strongest agency connections"></div>
+          <div id="net-controls" role="group" aria-label="Graph controls">
+            <strong>Shared incidents</strong>
+            <button class="btn" data-zoom="out" aria-label="Zoom out">−</button>
+            <output aria-label="Graph zoom">100%</output>
+            <button class="btn" data-zoom="in" aria-label="Zoom in">+</button>
+            <button class="btn" data-zoom="reset">Reset view</button>
+          </div>
+          <div id="net-plot" tabindex="0" aria-describedby="net-guide" role="group" aria-label="Up to six strongest agency connections"></div>
           <div class="net-key"><span style="--kind:var(--c1)">Police</span><span style="--kind:var(--c3)">Fire</span><span style="--kind:var(--c2)">EMS</span><span style="--kind:var(--muted)">Other</span></div>
-          <p class="note-sm">Larger circles mean more dispatches. Thicker lines mean more shared incidents. Select a circle to change focus.</p>
+          <p id="net-guide" class="note-sm">Drag a circle to move it or the background to pan. Select an agency to refocus, or a line’s count to inspect the pair. Scroll or pinch to zoom.</p>
         </div>
         <div class="net-side">
           <h2 id="net-title"></h2>
@@ -918,6 +943,7 @@ header { justify-content:space-between; }
       <details class="net-help"><summary>How are connections counted?</summary>
         <p>Reports with the same call type and reported place within 120 seconds may describe one incident. With only a municipality, the window is five seconds. These matches can be wrong and do not confirm mutual aid or arrival on scene.</p>
         <p>Each agency pair counts once per inferred incident. Three agencies create three pairs, so the rows can add up to more than the focus agency’s shared incidents. Both agencies must match the place, time and call filters. Responder filters choose the focus only. Selecting another agency updates the site’s agency filter.</p>
+        <p>Larger circles mean more dispatches. Line width and labels show inferred shared incidents. With the graph focused, use the arrow keys to pan, + and − to zoom, and 0 to reset.</p>
         <p>Path search uses all links, including those outside the diagram. It shows one route with the fewest links above your chosen minimum, counting either direction. The minimum only affects path search and common connections.</p>
         <p>The diagram shows up to six strongest connections. The list includes all connections. Counts reflect available reports only. Reporting changed on July 15, 2025.</p>
       </details>
@@ -2827,6 +2853,7 @@ header { justify-content:space-between; }
   $("net-path").addEventListener("click", e => {
     if (e.target.id === "net-clear") { changePath(-1,1); $("net-target").focus(); }
   });
+  const mountNetwork = networkCanvas($("net-plot"),$("net-controls"));
   function renderNetwork() {
     const all = !st.place && st.year < 0 && st.month < 0 && st.date < 0 && st.dow < 0 &&
       st.hour < 0 && st.type < 0 && st.group < 0 && st.cat === "ALL";
@@ -2856,6 +2883,7 @@ header { justify-content:space-between; }
     const plot = $("net-plot");
     if (!links.length) {
       plot.innerHTML = '<div class="net-empty">No shared incidents to display</div>';
+      mountNetwork();
       return;
     }
     const shown = links.slice(0,6);
@@ -2867,14 +2895,17 @@ header { justify-content:space-between; }
       const title = `${name} · ${esc(kindLabel(D.agencyKind[u]))} · ${fmt(nodes[u].dispatches)} dispatches`;
       return `<${tag} class="net-node${center ? " net-center" : ""}" ${center ? "" : `data-partner="${u}"`} title="${title}" aria-label="${title}${center ? "" : ` · ${fmt(focus.links.get(u))} shared incidents`}" style="left:${x}%;top:${y}%;--kind:${networkColor(u)};--size:${size}px"><i></i><span>${name}</span></${tag}>`;
     };
-    let lines = "", buttons = "";
+    let lines = "", buttons = "", labels = "";
     shown.forEach(([u,count],i) => {
-      const theta = (i + (shown.length % 2 ? 0 : .5))*2*Math.PI/shown.length;
+      const slots = shown.length === 5 ? 6 : shown.length;
+      const theta = (i + (slots % 2 ? 0 : .5))*2*Math.PI/slots;
       const x = 50 + Math.sin(theta)*33, y = 44 - Math.cos(theta)*34;
       lines += `<line x1="50%" y1="44%" x2="${x}%" y2="${y}%" stroke-width="${1+8*Math.sqrt(count/shown[0][1])}"/>`;
       buttons += node(u,x,y);
+      labels += `<button class="net-edge" data-edge="${u}" aria-label="Inspect ${fmt(count)} shared incidents with ${esc(D.agencies[u])}">${fmt(count)}</button>`;
     });
-    plot.innerHTML = `<svg aria-hidden="true">${lines}</svg>${node(focus.id,50,44,true)}${buttons}`;
+    plot.innerHTML = `<div class="net-layer"><svg aria-hidden="true">${lines}</svg>${node(focus.id,50,44,true)}${buttons}${labels}</div>`;
+    mountNetwork();
   }
   function focusAgency(u) {
     st.unit = u;
@@ -2884,6 +2915,12 @@ header { justify-content:space-between; }
   }
   $("net-picker").addEventListener("change", e => focusAgency(+e.target.value));
   $("network-section").addEventListener("click", e => {
+    const edge = e.target.closest("[data-edge]");
+    if (edge) {
+      changePath(+edge.dataset.edge, 1);
+      $("net-path").scrollIntoView({block:"nearest"});
+      return;
+    }
     const button = e.target.closest("[data-partner]");
     if (button) focusAgency(+button.dataset.partner);
   });
