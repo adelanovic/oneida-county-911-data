@@ -26,3 +26,28 @@ function responseNetwork(records, agencyCount, matches) {
   }
   return nodes;
 }
+function networkPath(nodes, start, end, minimum) {
+  const queue = [start], prior = new Map([[start, null]]);
+  for (const id of queue) {
+    if (id === end) {
+      const path = [];
+      for (let u = end; u !== null; u = prior.get(u)) path.push(u);
+      return path.reverse();
+    }
+    for (const [other, count] of [...nodes[id].links].sort((a,b) => b[1]-a[1])) {
+      if (count < minimum || prior.has(other)) continue;
+      prior.set(other, id);
+      queue.push(other);
+    }
+  }
+  return [];
+}
+
+function publishedNetwork(graph) {
+  const nodes = graph.totals.map(([dispatches, shared],id) => ({id, dispatches, shared, links:new Map()}));
+  for (const [a,b,count] of graph.links) {
+    nodes[a].links.set(b,count);
+    nodes[b].links.set(a,count);
+  }
+  return nodes;
+}

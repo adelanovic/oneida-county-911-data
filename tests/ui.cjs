@@ -271,6 +271,18 @@ async function main() {
     assert.equal(new URL(network.url).searchParams.get('agency'),network.name);
     await navigate(network.url);
     assert.equal(await evaluate(`document.querySelector('#net-title').textContent`),network.name);
+    const pair = await evaluate(`(()=>{
+      const picker=document.querySelector('#net-target');
+      picker.value=document.querySelector('.net-row').dataset.partner;
+      picker.dispatchEvent(new Event('change'));
+      return [location.href,document.querySelectorAll('#net-path .net-stop').length];
+    })()`);
+    assert.equal(pair[1],2);
+    assert(new URL(pair[0]).searchParams.has('connect'));
+    await navigate(pair[0]);
+    assert(await evaluate(`document.querySelector('#net-path').innerText.includes('Direct connection')`));
+    await evaluate(`document.querySelector('#net-clear').click()`);
+    assert(await evaluate(`document.querySelector('#net-path').hidden && !location.search.includes('connect=')`));
     await navigate();
     console.log('PASS: network links count unique shared incidents and agency selection survives reload');
     console.log('PASS: desktop panels align with filters across all main pages');

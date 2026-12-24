@@ -282,6 +282,21 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 
 
 /* Response network */
+.net-tools { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); gap:12px 24px; align-items:end; }
+.net-tools select { width:100%; height:44px; min-width:0; }
+#net-path { padding:14px; border-radius:12px; background:var(--bg); font-size:.88rem; }
+.net-result,.net-route { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.net-route { padding:12px 0; flex-wrap:wrap; justify-content:center; }
+.net-stop { border:1px solid var(--line); border-left:5px solid var(--kind); padding:12px; background:var(--panel); border-radius:8px; font-weight:600; overflow-wrap:anywhere; }
+.net-hop { text-align:center; color:var(--ink-2); border-bottom:2px solid var(--dot); padding:4px 12px; }
+#net-path p { color:var(--ink-2); margin:6px 0; }
+#net-path summary { cursor:pointer; padding:8px 0; color:var(--dot); font-weight:600; }
+.net-common { max-height:230px; overflow:auto; }
+@media(max-width:700px) {
+  .net-tools { grid-template-columns:minmax(0,1fr); }
+  .net-route { flex-direction:column; }
+  .net-hop { border-bottom:0; border-left:2px solid var(--dot); }
+}
 .net-top,.net-layout { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr); gap:24px; }
 .net-top { align-items:center; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); border-bottom:1px solid var(--line); padding-bottom:16px; }
 .net-top select { width:100%; min-width:0; height:44px; }
@@ -881,6 +896,11 @@ header { justify-content:space-between; }
         <label class="field">Focus agency<select id="net-picker" aria-describedby="net-scope"></select></label>
         <div id="net-summary" aria-live="polite"></div>
       </div>
+      <div class="net-tools">
+        <label class="field">Find a path to<select id="net-target"></select></label>
+        <label class="field">Minimum shared incidents per link<select id="net-min"><option>1</option><option>5</option><option>10</option><option>25</option><option>50</option><option>100</option></select></label>
+      </div>
+      <div id="net-path" aria-live="polite" hidden></div>
       <div class="net-layout">
         <div>
           <div id="net-plot" role="group" aria-label="Up to six strongest agency connections"></div>
@@ -898,6 +918,7 @@ header { justify-content:space-between; }
       <details class="net-help"><summary>How are connections counted?</summary>
         <p>Reports with the same call type and reported place within 120 seconds may describe one incident. With only a municipality, the window is five seconds. These matches can be wrong and do not confirm mutual aid or arrival on scene.</p>
         <p>Each agency pair counts once per inferred incident. Three agencies create three pairs, so the rows can add up to more than the focus agency’s shared incidents. Both agencies must match the place, time and call filters. Responder filters choose the focus only. Selecting another agency updates the site’s agency filter.</p>
+        <p>Path search uses all links, including those outside the diagram. It shows one route with the fewest links above your chosen minimum, counting either direction. The minimum only affects path search and common connections.</p>
         <p>The diagram shows up to six strongest connections. The list includes all connections. Counts reflect available reports only. Reporting changed on July 15, 2025.</p>
       </details>
     </section>
@@ -1216,7 +1237,7 @@ header { justify-content:space-between; }
   }
 
   // ---------- state
-  const DEFAULT = { cat: "ALL", type: -1, group: -1, year: -1, agency: -1, unit: -1, place: "", outside: false, date: -1, month: -1, dow: -1, hour: -1 };
+  const DEFAULT = { destination:-1, minimum:1, cat: "ALL", type: -1, group: -1, year: -1, agency: -1, unit: -1, place: "", outside: false, date: -1, month: -1, dow: -1, hour: -1 };
   const st = { ...DEFAULT };
   let userMoved = false;
   const cityOK = new Uint8Array(D.cities.length);
@@ -2278,6 +2299,10 @@ header { justify-content:space-between; }
     if (st.group >= 0) q.set("group", groups[st.group]);
     if (st.place) q.set("place", st.place);
     if (st.agency >= 0) q.set("responder", D.agencyTypes[st.agency]);
+    if (st.destination >= 0) {
+      q.set("connect",D.agencies[st.destination]);
+      if (st.minimum > 1) q.set("minimum",st.minimum);
+    }
     if (st.unit >= 0) q.set("agency", D.agencies[st.unit]);
     if (st.year >= 0) q.set("year", D.years[st.year]);
     if (st.date >= 0) q.set("date", D.dates[st.date]);
@@ -2319,6 +2344,8 @@ header { justify-content:space-between; }
     if (gi >= 0) { st.group = gi; st.type = -1; st.cat = groupCat[gi]; fillTypes(); }
     if (q.get("place") && placeCities[q.get("place")]) setPlace(q.get("place"));
     const ai = D.agencyTypes.indexOf(q.get("responder")); if (ai >= 0) st.agency = ai;
+    st.destination = D.agencies.indexOf(q.get("connect"));
+    if ([5,10,25,50,100].includes(+q.get("minimum"))) st.minimum = +q.get("minimum");
     const ui = D.agencies.indexOf(q.get("agency")); if (ui >= 0) st.unit = ui;
     const yi = D.years.indexOf(+q.get("year")); if (yi >= 0) st.year = yi;
     if (dateIdx.has(q.get("date"))) st.date = dateIdx.get(q.get("date"));
@@ -2761,8 +2788,49 @@ header { justify-content:space-between; }
     const kind = D.agencyKind[u];
     return POLICE.has(kind) ? "var(--c1)" : kind === "FIRE" ? "var(--c3)" : kind === "EMS" ? "var(--c2)" : "var(--muted)";
   };
+  function renderPath(nodes, focus) {
+    const target = $("net-target");
+    const options = nodes.filter(n => n.dispatches && n !== focus)
+      .sort((a,b) => D.agencies[a.id].localeCompare(D.agencies[b.id]));
+    target.replaceChildren(opt(-1,"Choose a second agency"), ...options.map(n => opt(n.id,D.agencies[n.id])));
+    if (!focus || !options.some(n => n.id === st.destination)) st.destination = -1;
+    target.value = String(st.destination);
+    target.disabled = !focus || !options.length;
+    $("net-min").value = String(st.minimum);
+    $("net-min").disabled = st.destination < 0;
+    const panel = $("net-path");
+    panel.hidden = st.destination < 0;
+    if (panel.hidden) { panel.replaceChildren(); return; }
+    const end = nodes[st.destination];
+    const path = networkPath(nodes, focus.id, end.id, st.minimum);
+    const badge = id => `<span class="net-stop" style="--kind:${networkColor(id)}">${esc(D.agencies[id])}</span>`;
+    const via = [...focus.links].filter(([id,n]) => n >= st.minimum && end.links.get(id) >= st.minimum)
+      .sort(([a,x],[b,y]) => Math.min(y,end.links.get(b))-Math.min(x,end.links.get(a)));
+    const route = path.map((id,i) => (i ? `<span class="net-hop">${fmt(nodes[path[i-1]].links.get(id))} shared</span>` : "") + badge(id)).join("");
+    const heading = path.length === 2 ? "Direct connection" : path.length ? `Shortest path · ${path.length-1} links` : "No path meets this minimum";
+    panel.innerHTML = `<div class="net-result"><strong>${heading}</strong><button class="btn" id="net-clear">Clear path</button></div>
+      ${route ? `<div class="net-route">${route}</div>` : ""}
+      <p>${path.length ? "Each link counts inferred incidents for that pair. Separate links can come from different events." : "Try a smaller minimum or broader filters."}</p>
+      ${via.length ? `<details><summary>${fmt(via.length)} agencies connected to both</summary>
+        <p>Counts show shared incidents with ${esc(D.agencies[focus.id])} first and ${esc(D.agencies[end.id])} second. Select a row to change focus.</p>
+        <div class="net-common">${via.map(([id,n]) => `<button class="net-row" data-partner="${id}" style="--kind:${networkColor(id)}"><i></i><span>${esc(D.agencies[id])}</span><b>${fmt(n)} / ${fmt(end.links.get(id))}</b></button>`).join("")}</div></details>` : ""}`;
+  }
+  let networkView;
+  function changePath(destination, minimum) {
+    st.destination = destination;
+    st.minimum = destination < 0 ? 1 : minimum;
+    renderPath(networkView.nodes, networkView.focus);
+    syncUrl();
+  }
+  $("net-target").onchange = e => changePath(+e.target.value, st.minimum);
+  $("net-min").onchange = e => changePath(st.destination, +e.target.value);
+  $("net-path").addEventListener("click", e => {
+    if (e.target.id === "net-clear") { changePath(-1,1); $("net-target").focus(); }
+  });
   function renderNetwork() {
-    const nodes = responseNetwork(R, D.agencies.length, i => {
+    const all = !st.place && st.year < 0 && st.month < 0 && st.date < 0 && st.dow < 0 &&
+      st.hour < 0 && st.type < 0 && st.group < 0 && st.cat === "ALL";
+    const nodes = all && D.network ? publishedNetwork(D.network) : responseNetwork(R, D.agencies.length, i => {
       const d = R.d[i];
       return yearOK(d) && dateOK(d) && dowOK(d) && hourOK(R.h[i]) && cityOK[R.c[i]] && typeOK(R.t[i]);
     });
@@ -2774,6 +2842,8 @@ header { justify-content:space-between; }
     const options = nodes.filter(n => n.dispatches || n.id === st.unit).sort((a,b) => byName(a.id,b.id));
     picker.replaceChildren(opt(-1,"Automatic · most shared incidents"), ...options.map(n => opt(n.id,D.agencies[n.id])));
     picker.value = String(st.unit);
+    networkView = {nodes, focus};
+    renderPath(nodes,focus);
     const links = focus ? [...focus.links].sort(([a,x],[b,y]) => y-x || byName(a,b)) : [];
     const metrics = [[focus?.dispatches || 0,"Dispatches"],[focus?.shared || 0,"Shared incidents"],[links.length,"Connections"]];
     $("net-summary").innerHTML = metrics.map(([n,label]) => `<div><b>${fmt(n)}</b>${label}</div>`).join("");

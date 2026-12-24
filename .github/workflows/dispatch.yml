@@ -72,11 +72,12 @@ jobs:
           python -I -B geo/geocode.py
           python -I -B geo/attach_geocodes.py
           python -I -B geo/build_map_data.py
+          python -I -B geo/build_network.py
           python -I -B geo/make_map_page.py geo/vendor/leaflet-1.9.4.css
           python -I -B scripts/dispatch_summary.py
           python -I -B -m unittest discover -s tests
           node tests/data_loader.cjs
-          node tests/network.cjs
+          node tests/network.cjs geo/map_data.json
           BROWSER_PATH="$(which google-chrome)" node tests/ui.cjs
       - name: Encrypt new rows
         if: steps.check.outputs.publish == 'true' && inputs.mode != 'refresh' && inputs.mode != 'redeploy'

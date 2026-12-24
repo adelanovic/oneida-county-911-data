@@ -23,3 +23,29 @@ assert.equal(filtered[0].links.get(2), 1);
 assert.equal(filtered[1].dispatches, 0);
 assert(project(rows, 4, () => false).every(n => n.shared === 0 && n.links.size === 0));
 console.log('PASS: unique agency pairs, repeated rows, three agencies, isolated and filtered incidents');
+
+const {networkPath, publishedNetwork} = vm.runInNewContext(code + '\n({networkPath,publishedNetwork})');
+const chain = publishedNetwork({totals:[[5,4],[7,5],[5,4],[0,0]],links:[[0,1,3],[1,2,3],[0,2,1]]});
+assert.deepEqual([...networkPath(chain,2,0,1)],[2,0]);
+assert.deepEqual([...networkPath(chain,0,2,2)],[0,1,2]);
+assert.equal(networkPath(chain,0,2,4).length,0);
+assert.equal(networkPath(chain,0,3,1).length,0);
+if (process.argv[2]) {
+  const data = JSON.parse(fs.readFileSync(process.argv[2]));
+  const records = {};
+  for (const [key,Type] of Object.entries({i:Uint32Array,k:Uint16Array,u:Uint8Array})) {
+    const bytes = Buffer.from(data.records[key],'base64');
+    records[key] = new Type(bytes.buffer,bytes.byteOffset,data.total);
+  }
+  const expected = project(records,data.agencies.length,()=>true);
+  const actual = publishedNetwork(data.network);
+  assert.equal(actual.length,expected.length);
+  for (const node of expected) {
+    const got = actual[node.id];
+    assert.equal(got.dispatches,node.dispatches);
+    assert.equal(got.shared,node.shared);
+    assert.equal(got.links.size,node.links.size);
+    for (const [id,count] of node.links) assert.equal(got.links.get(id),count);
+  }
+  console.log('PASS: Neo4j agency graph matches all browser-calculated links and counts');
+}

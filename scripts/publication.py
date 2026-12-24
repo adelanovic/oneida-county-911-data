@@ -13,7 +13,7 @@ FILES = {"README.md", "output/README.md", "sources/report_manifest.csv", MAP}
 LEDGER = "sources/recovery.json"
 SCHEMA = set("dateReportFormats weatherEvents types years yearDays agencyTypes locations "
              "dates agencies streets sources reportedCoordinates reportedCities agencyKind "
-             "population records cities cityInfo total basemap".split())
+             "network population records cities cityInfo total basemap".split())
 
 
 def regular(root, name):
