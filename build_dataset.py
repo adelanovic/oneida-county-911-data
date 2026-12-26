@@ -8,6 +8,7 @@ Outputs (in output/):
 import hashlib
 import json
 import re
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -84,7 +85,7 @@ AGENCY_SPECIAL = {
     "ONEIDA COUNTY SHERIFFS OFFICE": "Oneida County Sheriff's Office",
     "ONEIDA COUNTY SHERIFF'S OFFICE": "Oneida County Sheriff's Office",
     "NY STATE POLICE": "New York State Police",
-    "NEW YORK STATE POLICE ONEIDA": "New York State Police",
+    "NEW YORK STATE OLD FORGE": "New York State Police",
     "COCVAC": "COCVAC Ambulance",
     "NY STATE ENCON POLICE": "NYS Environmental Conservation Police",
     "NY MILLS FD": "New York Mills Fire Department",
@@ -100,6 +101,7 @@ AGENCY_PREFIX = {  # format B truncates long names
     "CENTRAL ONEIDA COUNTY VOLUNTEER": "COCVAC Ambulance",
     "NYS ENVIRONMENTAL CONSERVATION": "NYS Environmental Conservation Police",
     "ONEIDA COUNTY AIRPORT FIRE": "Oneida County Airport Fire Department",
+    "NEW YORK STATE POLICE": "New York State Police",  # format B adds the station, which agency_raw keeps
 }
 
 
@@ -169,6 +171,8 @@ TYPE_SYNONYMS = {
     "NURSENAV-ALS": "NURSENAV",
     "AREA CHECK": "AREA CK",
     "CODES VIOLATION": "CODE VIOLATION",
+    "MVA-HIT/RUN": "MVA-HIT&RUN",
+    "BOMB/CBRN THREAT": "BOMB THREAT",
 }
 
 CATEGORY_RULES = [  # (category, exact names or regex prefixes); first match wins
@@ -185,13 +189,14 @@ CATEGORY_RULES = [  # (category, exact names or regex prefixes); first match win
                  "VEHICLE TRAFFIC LAW", "PARKING SUMMONS", "ABANDONED VEHICLE", r"^ACCIDENT ", "TOWING", "DWI",
                  "FARM ACCIDENT", "CITIZEN STOP", "PARKING COMPLAINT"]),
     ("VIOLENT_CRIME", [r"^ASSAULT", "SHOTS FIRED", "FIREARM INJURY", "FIGHT", r"^ROBBERY", r"^MENACING", r"^RAPE", "SEX OFFENSE",
-                       r"^ABDUCTION", "HOME INVASION", "WEAPON POSSESSION", "STALKING", "BOMB THREAT", "HOSTAGE"]),
+                       r"^ABDUCTION", "HOME INVASION", "WEAPON POSSESSION", "STALKING", "BOMB THREAT", "HOSTAGE",
+                       "CARJACKING"]),
     ("PROPERTY_CRIME", [r"^LARCENY", r"^BURGLARY", "CRIM MISCHIEF", "ARSON", "AUTO STRIPPING", "VEHICLE STOLEN", "UNAUTHORIZED USE", "FRAUD",
                         "IDENTITY THEFT", "COUNTERFEITING", "FORGERY", "BAD CHECK", "THEFT OF SERVICE",
                         "PROPERTY DAMAGE", r"^TRESPASS", "LOST/STLN PLATE", "PROPERTY STOLEN", "ILLEGAL DUMPING",
                         "LITTERING", "TAMPERING", "REPOSSESSION"]),
     ("DOMESTIC_DISPUTE", [r"^DOMESTIC", r"^DISPUTE", "NEIGHBOR PROBLEM", "ORDER OF PROTECTION",
-                          "CUSTODIAL INTERFERENCE", "CIVIL", "CRIM CONTEMPT", r"^HARASSMENT", "COURT ORDER"]),
+                          "CUSTODIAL INTERFERENCE", "CIVIL", "CRIM CONTEMPT", r"^HARASSMENT", "COURT ORDER", "EVICTION"]),
     ("PUBLIC_ORDER", ["NOISE COMPLAINT", r"^DISCON", "FIREWORKS", "ABC COMPLAINT", "PUBLIC LEWDNESS",
                       "RECKLESS ACTIVITY", "JUVENILE", "RUNAWAY", "SUSP ACTIVITY", "SUSP PACKAGE",
                       "NARCOTIC INV/POSSESSION", "MARIJUANA", "SOLICITATION", "TOBACCO DETAIL", "CODE VIOLATION",
@@ -208,7 +213,7 @@ CATEGORY_RULES = [  # (category, exact names or regex prefixes); first match win
                          "DO NOT TAG", "POLYGRAPH", "PERSONNEL COMP", "PROBATION VIOLATION", "FAILURE TO COMPLY",
                          "WEAPON SURRENDER", "PROPERTY FOUND/LOST", "PROPERTY RECOVERED", "VEHICLE RECOVERED",
                          "BUILDING INSPECTION", "FIRE INSPECTION", "NAVIGATIONAL", "CAC", "ENCON", "SSALERT",
-                         "CODE 20", "DEER TAG"]),
+                         "CODE 20", "DEER TAG", "PROCESS SERVICE"]),
     ("CALL_ISSUE", ["ABANDONED CALL", "OTHER", "UNKNOWN", "POLICE CALL"]),
 ]
 
@@ -241,7 +246,8 @@ def parse_type(cleaned):
 # ---------------------------------------------------------------------------------------------
 # Locations
 
-COORD_RE = re.compile(r"(-?\s*\d{2}\.\d+(?:\s+\d+)*)\s*[~,]\s*(-?\s*\d{2,3}\.\d+(?:\s+\d+)*)")
+# A dash separates the pair only when the longitude has its own minus sign ("43.1--75.2").
+COORD_RE = re.compile(r"(-?\s*\d{2}\.\d+(?:\s+\d+)*)\s*(?:[~,;]|-(?=-))\s*(-?\s*\d{2,3}\.\d+(?:\s+\d+)*)")
 
 
 def parse_coordinates(location):
@@ -269,11 +275,36 @@ FACILITY_ADDRESS = re.compile(
     r"\b([A-Z]+)\s+#?\d+[A-Z]?\s+(?=(?:[A-Z]+\s+){1,5}(?:"
     + "|".join(sorted(STREET_SUFFIXES)) + r"|STREET|ROAD|AVENUE|DRIVE|LANE)\b)", re.I)
 ROUTE_WORDS = {"ROUTE", "RTE", "RT", "HIGHWAY", "HWY", "INTERSTATE", "EXIT", "MILE", "TRAIL", "STOP", "NY", "US", "STATE"}
+# Unit and building labels. A letter alone counts only at the end, so BUILDING E MAIN ST keeps its direction.
+UNIT_LABEL = re.compile(
+    r"\b(?:(?:UNIT|APT|APARTMENT|BLDG|BUILDING|STE|SUITE)\b\.?\s*#?\s*"
+    r"(?:(?:[A-Z]-?)?\d\w*(?:-\w+)?(?:\s+[A-Z](?=\s*(?:[,/]|$)))?\b|[A-Z](?=\s*(?:[,/]|$)))"
+    r"|(?<!PARKING )(?:LOT|RM|ROOM|TRLR|FLOOR|FLR|FL)\b\.?\s*#?\s*\d{1,4}[A-Z]?\b|\d+(?:ST|ND|RD|TH)\s+(?:FLOOR|FLR|FL)\b)", re.I)
+HASH_NUMBER = re.compile(r"(?:\b([A-Z]+)\s*)?#\s*(?:\d+[A-Z]?|[A-Z]\d*)(?:-\w+)?\b", re.I)
+# "SAMPLE NAME WAY 1000". The suffix needs a name before it, so DRIVE 13 and ST 12 survive, and so do numbered
+# county and town roads. Park, highway and trail numbers identify the place itself.
+ADDRESS_SUFFIX = re.compile(
+    r"(?P<street>(?:^|/)[^/]*\w\s+(?:" + "|".join(sorted(STREET_SUFFIXES - {"HWY", "PK", "PARK", "TRL", "LOOP", "XING", "EXT"}))
+    + r"|STREET|ROAD|AVENUE|DRIVE|LANE|COURT|PLACE|CIRCLE|TERRACE|BOULEVARD)\.?(?:\s+(?:[NSEW]|NORTH|SOUTH|EAST|WEST))?)"
+    r",?\s+\d+[A-Z]?(?:[-\s]+\d+[A-Z]?)*(?=\s*(?:/|$))", re.I)
+NUMBERED_ROAD = re.compile(r"/?\s*(?:COUNTY|CO|STATE|TOWN|FIRE|FOREST|ACCESS|SERVICE)\s+(?:RD|ROAD)", re.I)
 
 
 def public_location(value):
-    value = FACILITY_ADDRESS.sub(
-        lambda m: m[0] if m[1].upper() in ROUTE_WORDS else m[1] + " ", value.strip())
+    """Remove house numbers and unit labels from every part of a reported location."""
+    value = re.sub(r"(\d)\s+1/2\b", r"\1", value.strip())
+    clean = value
+    while UNIT_LABEL.search(clean):
+        clean = UNIT_LABEL.sub(" ", clean)
+    clean = HASH_NUMBER.sub(lambda m: m[0] if (m[1] or "").upper() in ROUTE_WORDS | {"MARKER", "MM"} else (m[1] or "") + " ", clean)
+    if clean != value:
+        value = re.sub(r"\s+(?=,)|[\s,-]+$", "", re.sub(r"\s+", " ", clean)).strip()
+    value = without_prefixes(value)
+    return ADDRESS_SUFFIX.sub(lambda m: m[0] if NUMBERED_ROAD.fullmatch(m["street"]) else m["street"], value)
+
+
+def without_prefixes(value):
+    value = FACILITY_ADDRESS.sub(lambda m: m[0] if m[1].upper() in ROUTE_WORDS else m[1] + " ", value)
     # Some extraction results consist of multiple number tokens.
     while True:
         # County shorthand for numbered streets, e.g. 6 ST (Sixth Street).
@@ -352,7 +383,6 @@ def city_parts(city):
         v = city[: -len(" VILLAGE")]
         if v in VILLAGE_TOWN:
             return VILLAGE_TOWN[v], v, "", "ONEIDA"
-        raise ValueError(f"village with no town mapping: {city}")
     if city in ONEIDA_MUNICIPALITIES:
         return city, "", "", "ONEIDA"
     # Preserve the reported label, but never invent a county or town for an unknown code.
@@ -360,6 +390,13 @@ def city_parts(city):
 
 
 # ---------------------------------------------------------------------------------------------
+
+def warn(message, values):
+    """List new county labels without stopping the build. The workflow saves stdout to a file, so use stderr."""
+    counts = values.value_counts()
+    if len(counts):
+        print(f"::warning::{message}: " + ", ".join(f"{k} ({n})" for k, n in counts.items()), file=sys.stderr)
+
 
 def reviewed_cutover_duplicates(df):
     """Remove only the reviewed Rome dispatch present in both July 15 systems.
@@ -475,11 +512,11 @@ def main():
     df["day"] = dt.dt.day
     df["hour"] = dt.dt.hour
     df["minute"] = dt.dt.minute
-    df["day_of_week"] = dt.dt.dayofweek  # 0 = Monday
+    df["day_of_week"] = dt.dt.day_of_week  # 0 = Monday
     df["day_name"] = dt.dt.day_name()
     df["is_weekend"] = df.day_of_week >= 5
     df["week_of_year"] = dt.dt.isocalendar().week.astype(int)
-    df["day_of_year"] = dt.dt.dayofyear
+    df["day_of_year"] = dt.dt.day_of_year
     angle = 2 * np.pi * (df.hour + df.minute / 60) / 24
     df["hour_sin"] = np.sin(angle).round(6)
     df["hour_cos"] = np.cos(angle).round(6)
@@ -536,7 +573,8 @@ def main():
           f"duplicate-report rows dropped {int(duplicate.sum())}, cutover-overlap rows dropped {int(cutover.sum())}, "
           f"final {len(df)}")
     print(f"bad datetimes {dt.isna().sum()}, incident clusters {df.incident_cluster_id.nunique()}")
-    print("uncategorized:", df[df.category == "UNCATEGORIZED"].response_type.value_counts().to_dict())
+    warn("Call types without a category", df[df.category == "UNCATEGORIZED"].response_type)
+    warn("Villages without a town mapping", df[df.city.str.endswith(" VILLAGE") & df.county.eq("")].city)
     print(df.category.value_counts().to_string())
     for col in ["agency", "response_type", "street", "city"]:
         odd = Counter(w for v in df[col] for w in SPLIT.split(v) if w and vocab[w] == 0 and not w.isdigit())

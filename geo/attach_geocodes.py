@@ -4,7 +4,10 @@ Run after build_dataset.py and geo/geocode.py. Adds:
   geo_latitude, geo_longitude   estimated point (see geo/geocode.py for how it is chosen)
   geo_precision                 coordinates | intersection | street | street_nearby | landmark | municipality | none
   geo_match_method              exact | alias | ordinal | spelling | fuzzy | fuzzy_risky | landmark | municipality ...
-  geo_expected_error_m          modeled mean straight-line distance to sampled reference locations, not measured incident accuracy
+  geo_expected_error_m          modeled mean straight-line distance to sampled reference locations, not measured incident accuracy;
+                                blank for coordinates, intersections and landmarks, which have no estimate
+
+Reported coordinates keep their printed precision in this local file; geo/build_map_data.py rounds published ones.
 """
 from pathlib import Path
 
@@ -34,7 +37,7 @@ def main():
     out.loc[reported, "geo_longitude"] = reported_lon[reported]
     out.loc[reported, "geo_precision"] = "coordinates"
     out.loc[reported, "geo_match_method"] = "reported"
-    out.loc[reported, "geo_expected_error_m"] = 0
+    out.loc[reported, "geo_expected_error_m"] = float("nan")
     # Put the geo columns right after the reported coordinates.
     cols = list(df.columns)
     i = cols.index("location_missing") + 1

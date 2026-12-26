@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "geo"))
-from geocode import county_name_key, COUNTY_REFERENCES, COUNTY_NAME_ALIASES  # noqa: E402
+from geocode import county_name_key, has_house_number, CARRIAGEWAYS, COUNTY_REFERENCES, COUNTY_NAME_ALIASES  # noqa: E402
 
 SERVICE = "https://maps.oneidacountyny.gov/arcgis/rest/services/E911_CAD/E911_CAD/MapServer/0"
 
@@ -62,7 +62,11 @@ def main():
         alias = re.sub(r"^(?:NY STATE|NYS) THRUWAY\b", "INTERSTATE 90", name)
         if alias != name and county_name_key(alias) in county_keys:
             aliases[name] = alias  # Road identity only; direction and exit qualifiers remain intact.
+    numbered = [n for n in {*names, *aliases, *aliases.values()} if has_house_number(n)]
+    if numbered:
+        raise ValueError(f"{len(numbered)} reported names carry house numbers; clean the dataset instead of storing them")
     keys = {county_name_key(aliases.get(n, n)) for n in names}
+    keys |= {k + d for k in keys for d in CARRIAGEWAYS}  # Divided highways are filed by carriageway.
     selected = sorted({f["attributes"]["FULL_STNAM"] for f in distinct["features"]
                        if f["attributes"]["FULL_STNAM"] and county_name_key(f["attributes"]["FULL_STNAM"]) in keys})
     if not selected:
@@ -78,7 +82,7 @@ def main():
                     retrieved_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
                     requested_names=names, reviewed_aliases=aliases, street_names=selected, features=features)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(snapshot, indent=2) + "\n", encoding="utf-8")
+    target.write_text(json.dumps(snapshot, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"{target.relative_to(ROOT)}: {len(features)} road segments on {len(selected)} reference street names")
     print("Review the diff and spatial checks before using updated reference points.")
 

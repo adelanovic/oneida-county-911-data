@@ -28,6 +28,17 @@ class DatasetRegressionTests(unittest.TestCase):
                        self.data["streets"], [point[2] for point in self.data["locations"]]):
             self.assertEqual(sum(bool(prefix.search(value)) and not re.fullmatch(r"\d{1,2} ST", value) for value in values), 0)
 
+    def test_public_locations_have_no_unit_labels_or_trailing_numbers(self):
+        private = re.compile(r"\b(?:APT|UNIT|BLDG|SUITE|STE)\b\.? *#?[A-Z]?\d|\b(?!(?:COUNTY|CO|STATE|TOWN|FIRE|FOREST|ACCESS|SERVICE)\b)[A-Z]+ (?:ST|RD|AVE|WAY|LN) \d+$", re.I)
+        for values in (self.df.street.unique(), self.df.location_raw.unique(), self.data["streets"]):
+            self.assertEqual(sum(bool(private.search(value)) for value in values), 0)
+
+    def test_state_police_stations_share_one_agency(self):
+        state = self.df[self.df.agency_raw.str.upper().str.match("NEW YORK STATE (?:POLICE|OLD FORGE)")]
+        self.assertGreater(state.agency_raw.nunique(), 1)
+        self.assertEqual(set(state.agency), {"New York State Police"})
+        self.assertEqual(set(state.agency_type), {"STATE_POLICE"})
+
     def test_population_reporting_areas_match_census_2024(self):
         est = pd.read_csv(ROOT / "geo/census/sub-est.csv", dtype=str, encoding="latin-1")
         est = est[(est.STATE == "36") & (est.COUNTY == "065")]
@@ -63,8 +74,13 @@ class DatasetRegressionTests(unittest.TestCase):
         np.testing.assert_allclose(reported.longitude.astype(float), reported.geo_longitude.astype(float), atol=1e-9)
         for i in reported.index:
             point = self.data["locations"][int(self.records["l"][i]) - 1]
-            self.assertAlmostEqual(point[0], float(df.latitude.iat[i]), places=4)
-            self.assertAlmostEqual(point[1], float(df.longitude.iat[i]), places=4)
+            # Published points are rounded so they cannot single out a house.
+            self.assertEqual(point[:2], [round(float(df.latitude.iat[i]), 3), round(float(df.longitude.iat[i]), 3)])
+        for lat, lon in self.data["reportedCoordinates"].values():
+            self.assertEqual([lat, lon], [round(lat, 3), round(lon, 3)])
+        blank = df.geo_precision.isin(["coordinates", "intersection", "landmark", "none"])
+        self.assertTrue(df.loc[blank, "geo_expected_error_m"].eq("").all())
+        self.assertTrue(df.loc[df.geo_precision.eq("street"), "geo_expected_error_m"].astype(float).ge(25).all())
 
     def test_corrected_locations_keep_source_labels_and_coordinates(self):
         df = self.df
@@ -118,7 +134,10 @@ class DatasetRegressionTests(unittest.TestCase):
         np.testing.assert_array_equal(points[:, 2], source.street)
         np.testing.assert_array_equal(points[:, 3], source.city)
         np.testing.assert_array_equal(points[:, 4], source.geo_precision)
-        np.testing.assert_allclose(points[:, :2].astype(float), source[["geo_latitude", "geo_longitude"]].astype(float), atol=0.0000051, rtol=0)
+        expected = source[["geo_latitude", "geo_longitude"]].astype(float)
+        printed = source.geo_precision.eq("coordinates")
+        expected[printed] = expected[printed].round(3)
+        np.testing.assert_allclose(points[:, :2].astype(float), expected, atol=0.0000051, rtol=0)
 
     def test_cluster_boundaries_and_agencies(self):
         df = self.df
@@ -146,9 +165,9 @@ class DatasetRegressionTests(unittest.TestCase):
         self.assertEqual(len(df), d["total"])
         for values in r.values():
             self.assertEqual(len(values), len(df))
-        self.assertEqual([d["streets"][int(i)] for i in r["s"]], df.street.tolist())
-        self.assertEqual([d["agencies"][int(i)] for i in r["u"]], df.agency.tolist())
-        self.assertEqual([d["sources"][int(i)] for i in r["f"]], df.source_file.tolist())
+        self.assertTrue([d["streets"][int(i)] for i in r["s"]] == df.street.tolist(), "streets differ")
+        self.assertTrue([d["agencies"][int(i)] for i in r["u"]] == df.agency.tolist(), "agencies differ")
+        self.assertTrue([d["sources"][int(i)] for i in r["f"]] == df.source_file.tolist(), "sources differ")
         dt = pd.to_datetime(df.call_datetime)
         np.testing.assert_array_equal(r["z"], dt.dt.hour * 3600 + dt.dt.minute * 60 + dt.dt.second)
 
@@ -188,7 +207,8 @@ class DatasetRegressionTests(unittest.TestCase):
         page = (ROOT / "docs/index.html").read_text(encoding="utf-8")
         offline = (ROOT / "output/map/oneida_911_map.html").read_text(encoding="utf-8")
         embedded = lambda text: json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>', text, re.S)[1])
-        self.assertEqual(embedded(offline), self.data)
+        # A failed assertEqual would spend minutes describing the difference.
+        self.assertTrue(embedded(offline) == self.data, "offline map differs from geo/map_data.json")
         config = embedded(page)
         metadata = json.loads(gzip.decompress((ROOT / "docs" / config["metadataUrl"]).read_bytes()))
         self.assertEqual(config["formatVersion"], 2)
@@ -215,8 +235,8 @@ class DatasetRegressionTests(unittest.TestCase):
                 np.testing.assert_array_equal(values, self.records[key][start:end], err_msg=key)
             start = end
         self.assertEqual(start, self.data["total"])
-        self.assertEqual({k: v for k, v in metadata.items() if k not in ("records", "formatVersion")},
-                         {k: v for k, v in self.data.items() if k != "records"})
+        self.assertTrue({k: v for k, v in metadata.items() if k not in ("records", "formatVersion")} ==
+                        {k: v for k, v in self.data.items() if k != "records"}, "metadata differs from geo/map_data.json")
         self.assertNotIn("__LEAFLET", page)
         self.assertNotIn('src="https://cdnjs.cloudflare.com', page)
 

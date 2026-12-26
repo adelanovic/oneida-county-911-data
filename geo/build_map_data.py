@@ -1,4 +1,7 @@
-"""Pack geocoded dispatch records + a simplified TIGER basemap into geo/map_data.json for the map page."""
+"""Pack geocoded dispatch records + a simplified TIGER basemap into geo/map_data.json for the map page.
+
+Printed coordinates can pinpoint a house, so every published copy is rounded to 3 decimals (about 100 m).
+"""
 import base64
 import json
 import math
@@ -91,6 +94,27 @@ def street_labels(roads):
     return names, anchors
 
 
+COORDINATE_DECIMALS = 3
+PRINTED_COORDINATE = re.compile(r"-?\d{2,3}\.\d{4,}")
+
+
+def public_text(value):
+    """Round coordinates left inside a free-text field, e.g. a pair the parser did not recognize."""
+    return PRINTED_COORDINATE.sub(lambda m: f"{float(m[0]):.{COORDINATE_DECIMALS}f}", value)
+
+
+def public_coordinates(df):
+    """Copy of the records with printed coordinates rounded wherever they appear."""
+    df = df.copy()
+    for col in ["latitude", "longitude", "geo_latitude", "geo_longitude"]:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+        printed = df.geo_precision.eq("coordinates") if col.startswith("geo_") else df[col].notna()
+        df.loc[printed, col] = df.loc[printed, col].round(COORDINATE_DECIMALS)
+    for col in ["street", "city_raw"]:
+        df[col] = df[col].map(public_text)
+    return df
+
+
 def pack(values, dtype):
     """Little-endian typed array as base64, decoded in the page with Uint8Array/Uint16Array."""
     arr = np.asarray(values, dtype=dtype)
@@ -154,16 +178,14 @@ def main():
                               "source_file", "page", "row_in_file", "city_raw", "report_format"])
     loc = pd.read_csv(ROOT / "geo" / "locations.csv", keep_default_na=False)
     df = df.merge(loc[["street", "city", "matched_name", "n_pieces"]], on=["street", "city"], how="left", validate="many_to_one")
+    df = public_coordinates(df)
     geo_cols = ["street", "city", "geo_latitude", "geo_longitude", "geo_precision", "geo_expected_error_m", "geo_match_method", "matched_name", "n_pieces"]
     loc = df[df.geo_precision != "none"][geo_cols].drop_duplicates().reset_index(drop=True)
     loc = loc.rename(columns={"geo_latitude": "latitude", "geo_longitude": "longitude", "geo_precision": "precision",
                               "geo_expected_error_m": "expected_error_m", "geo_match_method": "match_method"})
-    loc[["latitude", "longitude"]] = loc[["latitude", "longitude"]].astype(float)
     loc["loc_id"] = loc.index
     keys = ["street", "city", "geo_latitude", "geo_longitude", "geo_precision"]
     lookup = loc.rename(columns={"latitude": "geo_latitude", "longitude": "geo_longitude", "precision": "geo_precision"})
-    for col in ["geo_latitude", "geo_longitude"]:
-        df[col] = pd.to_numeric(df[col], errors="coerce")
     df = df.merge(lookup[keys + ["loc_id"]], on=keys, how="left", validate="many_to_one", sort=False)
 
     types = (df.groupby(["response_type", "category"]).size().rename("n").reset_index()
@@ -240,7 +262,7 @@ def main():
         "agencies": agencies,
         "streets": streets,
         "sources": sources,
-        "reportedCoordinates": {str(i): [float(r.latitude), float(r.longitude)] for i, r in enumerate(df.itertuples()) if r.latitude != "" and r.longitude != ""},
+        "reportedCoordinates": {str(i): [r.latitude, r.longitude] for i, r in enumerate(df.itertuples()) if pd.notna(r.latitude) and pd.notna(r.longitude)},
         "reportedCities": {str(i): r.city_raw for i, r in enumerate(df.itertuples()) if r.city_raw != r.city},
         "agencyKind": [df.loc[df.agency == a, "agency_type"].iloc[0] for a in agencies],
         "population": place_population(df),

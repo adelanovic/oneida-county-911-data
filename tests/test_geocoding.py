@@ -1,7 +1,13 @@
 """Spatial regressions for local matching and conservative point placement."""
+import io
+import json
+import re
 import sys
 import unittest
+from collections import defaultdict
+from contextlib import redirect_stdout
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import numpy as np
@@ -10,9 +16,32 @@ from shapely.geometry import LineString, Point, box
 from shapely.ops import unary_union
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "geo"))
-from geocode import Geocoder, medoid, to_m, norm_cad, county_name_key  # noqa: E402
+import attach_geocodes  # noqa: E402
+import build_map_data  # noqa: E402
+from geocode import (COUNTY_NAME_ALIASES, COUNTY_REFERENCES, Geocoder, county_name_key, has_house_number,  # noqa: E402
+                     match_key, medoid, norm_cad, norm_tiger, to_m)
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def with_addresses(*edges):
+    """A geocoder holding only (geometry, address count) edges."""
+    gc = Geocoder.__new__(Geocoder)
+    gc.set_addresses([(i, geom, [range(0, 2 * n, 2)]) for i, (geom, n) in enumerate(edges)])
+    return gc
+
+
+def with_roads(roads):
+    """A geocoder holding only these named roads, all inside one 20 km square municipality."""
+    gc = Geocoder.__new__(Geocoder)
+    gc.geom, gc.by_key, gc._street = roads, defaultdict(list), {}
+    for name in roads:
+        gc.by_key[match_key(name)].append(name)
+    gc.is_primary = dict.fromkeys(roads, True)
+    gc.county_area = box(-10_000, -10_000, 10_000, 10_000)
+    gc.poly = lambda city: gc.county_area
+    gc.candidates = lambda city: list(roads)
+    return gc
 
 
 class GeocodingRegressionTests(unittest.TestCase):
@@ -162,15 +191,8 @@ class GeocodingRegressionTests(unittest.TestCase):
         self.assertIsNone(self.gc.street("NEY AVE", "UNRECOGNIZED PLACE"))
 
     def test_similarly_scored_different_roads_remain_unresolved(self):
-        from collections import defaultdict
-        gc = Geocoder.__new__(Geocoder)
-        gc.geom = {"LONG ALFA RD": LineString([(0, 0), (10, 0)]),
-                   "LONG ALFO RD": LineString([(0, 100), (10, 100)])}
-        gc.by_key = defaultdict(list)
-        gc.is_primary = dict.fromkeys(gc.geom, True)
-        gc.county_area = box(-1000, -1000, 1000, 1000)
-        gc.poly = lambda city: gc.county_area
-        gc.candidates = lambda city: list(gc.geom)
+        gc = with_roads({"LONG ALFA RD": LineString([(0, 0), (10, 0)]),
+                         "LONG ALFO RD": LineString([(0, 100), (10, 100)])})
         self.assertEqual(gc.resolve("LONG ALFE RD", "TEST"), (None, None))
 
     def test_rome_county_names_are_scoped_and_clipped(self):
@@ -383,10 +405,9 @@ class GeocodingRegressionTests(unittest.TestCase):
                 self.assertLessEqual(distance, self.gc.BUF + 1, (r.street, r.city, distance))
 
     def test_clipping_preserves_address_density(self):
-        gc = Geocoder.__new__(Geocoder)
         first = LineString([(-100, 0), (100, 0)])
         second = LineString([(0, 100), (100, 100)])
-        gc.addr = {"TEST": [(first, 100), (second, 50)]}
+        gc = with_addresses((first, 100), (second, 50))
         area = box(0, -1, 100, 101)
         hit = dict(matched="TEST", geom=unary_union([first.intersection(area), second]), area=area)
         def check_weights(pts, ws):
@@ -397,10 +418,9 @@ class GeocodingRegressionTests(unittest.TestCase):
             gc.place_on(hit)
 
     def test_implausible_address_ranges_do_not_dominate(self):
-        gc = Geocoder.__new__(Geocoder)
         suspect = LineString([(0, 0), (58, 0)])
         normal = LineString([(0, 100), (100, 100)])
-        gc.addr = {"TEST": [(suspect, 4812), (normal, 50)]}
+        gc = with_addresses((suspect, 4812), (normal, 50))
         p, _, _ = gc.place_on(dict(matched="TEST", geom=unary_union([suspect, normal]), area=None))
         self.assertGreater(p[1], 90)
 
@@ -409,6 +429,146 @@ class GeocodingRegressionTests(unittest.TestCase):
         landmarks = self.locations[self.locations.precision == "landmark"]
         self.assertTrue(landmarks.expected_error_m.eq("").all())
         self.assertFalse(landmarks.matched_name.str.contains("Heliport", case=False).any())
+
+    def stored(self, street, city):
+        return self.locations[(self.locations.street == street) & (self.locations.city == city)].iloc[0]
+
+    def test_adjoining_spelling_variants_are_one_road(self):
+        for name, city, length in [("ROME TABERG RD", "ROME OUTSIDE", 7000), ("ROME TABERG RD", "ROME INSIDE", 7000),
+                                   ("ROME WESTERNVILLE RD", "ROME OUTSIDE", 3500), ("OBRIEN RD", "FORESTPORT", 4000),
+                                   ("STOKES WESTERNVILLE RD", "WESTERN", 7000), ("LAKE VIEW RD", "FORESTPORT", 2000)]:
+            row = self.stored(name, city)
+            self.assertGreater(float(row.street_length_m), length, (name, city))
+            self.assertGreater(float(row.expected_error_m), 300, (name, city))
+            hit = self.gc.street(name, city)
+            for spelling in self.gc.by_key[match_key(name)]:
+                missed = self.gc.geom[spelling].intersection(hit["area"]).difference(hit["geom"].buffer(1))
+                self.assertLess(missed.length, 1, (spelling, city))
+
+    def test_distant_spelling_variants_are_not_merged(self):
+        near, far = LineString([(0, 0), (200, 0)]), LineString([(4600, 0), (4800, 0)])
+        gc = with_roads({"ALFAVIEW AVE": near, "ALFA VIEW AVE": far})
+        hit = gc.street("ALFAVIEW AVE", "TEST")
+        self.assertTrue(hit["geom"].equals(near))
+        self.assertEqual(hit["pieces"], 2)  # The exact spelling is kept but flagged as ambiguous.
+        self.assertIsNone(gc.street("ALFA-VIEW AVE", "TEST"))
+        gc = with_roads({"ALFAVIEW AVE": near, "ALFA VIEW AVE": LineString([(200, 0), (900, 0)])})
+        hit = gc.street("ALFA-VIEW AVE", "TEST")
+        self.assertEqual((hit["geom"].length, hit["pieces"]), (900, 1))
+        row = self.stored("PLEASANTVIEW AVE", "NEW HARTFORD")
+        self.assertLess(float(row.street_length_m), 250)
+        self.assertEqual(float(row.n_pieces), 2)
+
+    def test_unqualified_routes_do_not_bind_to_a_cad_stub(self):
+        for name, city, length in [("ROUTE 12", "DEERFIELD", 17000), ("ROUTE 49", "ROME OUTSIDE", 16000),
+                                   ("ROUTE 69", "ROME OUTSIDE", 20000), ("ROUTE 46", "ROME OUTSIDE", 20000),
+                                   ("HARBOR LOCK RD", "UTICA", 900)]:
+            row = self.stored(name, city)
+            self.assertGreater(float(row.street_length_m), length, (name, city))
+            self.assertGreater(float(row.expected_error_m), 200, (name, city))
+        self.assertEqual(self.gc.county_street("ROUTE 12", "DEERFIELD")["matched"],
+                         "STATE ROUTE 12 / STATE ROUTE 12 NB / STATE ROUTE 12 SB")
+        for name, city in [("ROUTE 69", "ROME OUTSIDE"), ("ROUTE 46", "ROME OUTSIDE"), ("HARBOR LOCK RD", "UTICA")]:
+            self.assertIsNone(self.gc.county_street(name, city), name)
+        # A short named street that follows the reporting boundary is a valid CAD extent, and ramps stay ramps.
+        self.assertEqual(self.gc.county_street("ROME NEW LONDON RD", "ROME INSIDE")["matched"], "ROME NEW LONDON RD")
+        self.assertEqual(self.gc.county_street("ROUTE 12 RAMP", "UTICA")["matched"], "STATE ROUTE 12 RAMP")
+
+    def test_address_ranges_count_once_under_any_road_name(self):
+        west, east = LineString([(0, 0), (500, 0)]), LineString([(500, 0), (1000, 0)])
+        crossing = LineString([(250, -200), (250, 200)])
+        gc = Geocoder.__new__(Geocoder)
+        gc.set_addresses([("w", west, [range(1, 21, 2)]), ("e", east, [range(101, 301, 2), range(100, 300, 2)]),
+                          ("e", east, [range(101, 301, 2)]), ("x", crossing, [range(1, 201, 2)])])
+        road = unary_union([west, east])
+        self.assertEqual(sum(n for _, n in gc.addresses_on(road, None)), 210)
+        self.assertGreater(gc.place_on(dict(matched="ROUTE 1", geom=road, area=None))[0][0], 600)
+        hit = self.gc.street("ROUTE 12", "SANGERFIELD")
+        self.assertGreater(sum(n for _, n in self.gc.addresses_on(hit["geom"], hit["area"])), 1500)
+
+    def test_landmark_does_not_add_specific_words(self):
+        self.assertIsNone(self.gc.landmark("ONEIDA LAKE", "VIENNA"))
+        self.assertIsNone(self.gc.landmark("ONEIDA LAKE BEACH", "VIENNA"))
+        self.assertEqual(self.stored("ONEIDA LAKE", "VIENNA").precision, "municipality")
+        self.assertEqual(self.gc.landmark("GLENSIDE CEMETERY", "NEW YORK MILLS WHITESTOWN")[1], "Glenside Cmtry")
+        point = self.gc.poly("BOONVILLE VILLAGE").representative_point()
+        with patch.object(self.gc, "landmarks", [("THE TEST PARK COMPLEX", "The Test Park Complex", point)]):
+            self.assertEqual(self.gc.landmark("TEST PARK", "BOONVILLE VILLAGE")[1], "The Test Park Complex")
+
+    def test_county_and_state_routes_with_one_number_are_different_roads(self):
+        self.assertEqual([norm_tiger(n) for n in ["Co Rd 69", "Co Hwy 69", "State Rte 69", "US Hwy 20"]],
+                         ["COUNTY ROUTE 69", "COUNTY ROUTE 69", "ROUTE 69", "ROUTE 20"])
+        state, county = self.gc.street("ROUTE 69", "ANNSVILLE"), self.gc.street("COUNTY ROUTE 69", "ANNSVILLE")
+        self.assertEqual(state["pieces"], 1)
+        self.assertLess(state["geom"].intersection(county["geom"]).length, 1)
+        self.assertIsNone(self.gc.street("ROUTE 51", ""))  # Only a county route carries this number here,
+        self.assertIsNone(self.gc.street("COUNTY ROUTE 51", ""))  # and neighboring counties reuse the numbers.
+
+    def test_error_is_blank_without_an_estimate_and_never_zero(self):
+        crossings = self.locations[self.locations.precision == "intersection"]
+        self.assertGreater(len(crossings), 0)
+        self.assertTrue(crossings[["expected_error_m", "max_error_m"]].eq("").all().all())
+        errors = self.locations[self.locations.precision.isin(["street", "street_nearby"])].expected_error_m
+        self.assertGreaterEqual(errors.astype(float).min(), 25)
+
+    def test_reference_names_carry_no_house_numbers(self):
+        for name in ["123 MAIN ST", "MAIN ST 1000", "12B MAIN ST", "MAIN ST 12B", "SAMPLE WAY 1000"]:
+            self.assertTrue(has_house_number(name), name)
+        for name in ["ROUTE 12", "ROUTE 12B", "INTERSTATE 90 EXIT 31", "6 ST", "2ND ST", "DRIVE 35"]:
+            self.assertFalse(has_house_number(name), name)
+        found = 0
+        for city, filename in COUNTY_REFERENCES.items():
+            reference = json.loads((ROOT / "geo/reference" / filename).read_text(encoding="utf-8"))
+            aliases = {**reference.get("reviewed_aliases", {}), **COUNTY_NAME_ALIASES.get(city, {})}
+            found += sum(map(has_house_number, [*reference["requested_names"], *aliases, *aliases.values()]))
+        self.assertEqual(found, 0)
+        self.assertEqual(self.gc.county_street("WILL SMITH WAY", "UTICA")["matched"], "WILL SMITH WAY")
+
+
+class PublicCoordinateTests(unittest.TestCase):
+    def test_printed_coordinates_are_rounded_everywhere(self):
+        estimate = dict(street="MAIN ST", city="TEST", city_raw="TEST", latitude="", longitude="",
+                        geo_latitude="43.123456", geo_longitude="-75.123456", geo_precision="street")
+        lat, lon = "43.16276877161877", "-75.92598121626212"
+        printed = dict(estimate, street="", latitude=lat, longitude=lon, geo_latitude=lat, geo_longitude=lon,
+                       geo_precision="coordinates")
+        source = pd.DataFrame([estimate, printed, dict(printed, city="OTHER"),
+                               dict(estimate, street="43.19215;-75.73212", geo_precision="municipality")])
+        out = build_map_data.public_coordinates(source)
+        self.assertEqual(out.loc[1, ["latitude", "longitude", "geo_latitude", "geo_longitude"]].tolist(),
+                         [43.163, -75.926, 43.163, -75.926])
+        self.assertEqual(out.street[3], "43.192;-75.732")
+        self.assertEqual(out.geo_latitude[0], 43.123456)  # An estimate from road geometry is not a printed coordinate.
+        self.assertEqual(out.city.tolist(), source.city.tolist())
+        self.assertEqual(source.latitude[1], lat)
+        for text in ["259.6 EB NY STATE THRUWAY", "ROUTE 12B", "MAIN ST"]:
+            self.assertEqual(build_map_data.public_text(text), text)
+
+    def test_packed_map_has_no_precise_printed_coordinates(self):
+        data = json.loads((ROOT / "geo/map_data.json").read_text(encoding="utf-8"))
+        printed = [loc for loc in data["locations"] if loc[4] == "coordinates"]
+        self.assertGreater(len(printed), 0)
+        for lat, lon in [*(loc[:2] for loc in printed), *data["reportedCoordinates"].values()]:
+            self.assertEqual((lat, lon), (round(lat, 3), round(lon, 3)))
+        self.assertTrue(all(loc[2] == loc[7] == "" for loc in printed))  # No street label borrowed from a shared point.
+        self.assertEqual({loc[5] for loc in data["locations"] if loc[4] in ("coordinates", "intersection", "landmark")}, {None})
+        text = [*data["streets"], *data["reportedCities"].values(), *(loc[2] for loc in data["locations"])]
+        self.assertEqual(sum(bool(re.search(r"\d{2}\.\d{4,}", value)) for value in text), 0)
+
+    def test_reported_coordinates_have_no_error_estimate(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ["output", "geo"]:
+                (root / name).mkdir()
+            records, blank = root / "output/oneida_911_records.csv", dict(street="", city="", latitude="", longitude="")
+            pd.DataFrame([dict(blank, latitude=43.1627687, longitude=-75.9259812, location_missing=False)]).to_csv(records, index=False)
+            pd.DataFrame([dict(blank, precision="none", match_method="", expected_error_m="")]).to_csv(
+                root / "geo/locations.csv", index=False)
+            with patch.object(attach_geocodes, "ROOT", root), redirect_stdout(io.StringIO()):
+                attach_geocodes.main()
+            row = pd.read_csv(records, keep_default_na=False, dtype=str).iloc[0]
+        self.assertEqual((row.geo_precision, row.geo_expected_error_m), ("coordinates", ""))
+        self.assertEqual(row.geo_latitude, "43.1627687")  # Local records stay precise.
 
 
 if __name__ == "__main__":

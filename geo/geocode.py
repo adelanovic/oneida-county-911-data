@@ -4,13 +4,17 @@ The reports name a street (no house number) and a city/town/village. Each pair i
 that street inside the municipality, then reduced to one point:
 
 Reviewed municipal gaps first try exact names in the saved county CAD road subsets, preserving direction and ramp
-qualifiers and clipping to the same municipality tolerance. These use road-length medoids; facility/access
+qualifiers and clipping to the same municipality tolerance. An unqualified route includes its NB/SB/EB/WB
+carriageways; a leftover CAD stub of a much longer road is ignored. These use road-length medoids; facility/access
 features are approximate landmarks without an incident-accuracy estimate. Other locations use the steps below.
 
   1. Name matching: TIGER primary names plus every alternate name (FEATNAMES, e.g. "Genesee St" = "State Rte 12"),
      ordinal spelling ("SECOND ST" -> "2ND ST"), then fuzzy matching against roads that cross the municipality.
+     Adjoining stretches filed under different spellings ("ROME TABERG RD", "ROME-TABERG RD") are one road;
+     variants farther apart are never merged. "ROUTE n" means a state/US route, never a county route.
   2. Point choice: the address-weighted medoid of the street stretch — the point on the street that minimizes
-     the expected distance to where the street's addresses are (TIGER ADDRFEAT house-number ranges). Rural
+     the expected distance to where the street's addresses are (TIGER ADDRFEAT house-number ranges along that
+     geometry, whichever of the road's names they are filed under). Rural
      stretches with no addresses pull the point less than built-up blocks. Falls back to the length-weighted
      medoid when the street has no address ranges.
   3. Named places that are not streets (apartment complexes, plazas, hospitals) are matched to TIGER point and
@@ -23,9 +27,11 @@ Outputs geo/locations.csv: one row per (street, city) with the point, how it was
   matched_name     the reference name used
   street_length_m  length of the matched stretch inside the municipality
   expected_error_m modeled mean straight-line distance under address-range or road-length weights; for municipality
-                   fallbacks, under an assumed distribution over the municipality; not verified incident accuracy
+                   fallbacks, under an assumed distribution over the municipality; not verified incident accuracy.
+                   At least 25 m for street estimates; blank for intersections and landmarks
   max_error_m      farthest point of the stretch from the chosen point
-  n_pieces         disconnected pieces of the stretch (>1 means the name covers separate roads)
+  n_pieces         disconnected pieces sharing the name (>1 means the name covers separate roads), including
+                   far spelling variants left out of the stretch
 """
 import difflib
 import json
@@ -40,6 +46,7 @@ import shapefile
 from shapely import affinity
 from shapely.geometry import shape, Point, MultiLineString
 from shapely.ops import unary_union, linemerge
+from shapely.strtree import STRtree
 
 ROOT = Path(__file__).resolve().parent.parent
 TIGER = ROOT / "geo" / "tiger"
@@ -90,9 +97,16 @@ def ordinal_suffix(n):
     return "TH" if 10 <= n % 100 <= 20 else {1: "ST", 2: "ND", 3: "RD"}.get(n % 10, "TH")
 
 
+def ordinal_name(name):
+    alt = ORDINAL_RE.sub(lambda m: ORDINALS[m.group(1)], name)
+    return re.sub(r"^(\d+) ST\b", lambda m: m.group(1) + ordinal_suffix(int(m.group(1))) + " ST", alt)
+
+
 def norm_tiger(name):
     n = name.upper()
-    n = re.sub(r"^(STATE RTE|STATE HWY|US HWY|US RTE|NY-|NYS RTE|CO RD|COUNTY RD|CO RTE)\s*", "ROUTE ", n)
+    # A county route is a different road from the state/US route with the same number.
+    n = re.sub(r"^(CO RD|CO RTE|CO HWY|COUNTY RD)\s*(?=\d)", "COUNTY ROUTE ", n)
+    n = re.sub(r"^(STATE RTE|STATE HWY|US HWY|US RTE|NY-|NYS RTE)\s*", "ROUTE ", n)
     n = re.sub(r"^SAINT ", "ST ", n)
     return re.sub(r"\s+", " ", n).strip()
 
@@ -104,6 +118,14 @@ def strip_house_number(street):
     if m and m.group(1) not in SUFFIXES and not re.match(r"^(ST|ND|RD|TH)\b", m.group(1)):
         s = m.group(1)
     return s
+
+
+def has_house_number(name):
+    """True for a leading or trailing address number; route, exit, ordinal and numbered-drive names are not addresses."""
+    name = name.upper().strip()
+    trailing = re.search(r"(\S+)\s+#?\d+[A-Z]?(?:-\d+[A-Z]?)?$", name)
+    words = {"ROUTE", "RTE", "RT", "HWY", "HIGHWAY", "INTERSTATE", "EXIT", "MILE", "STOP", "DR", "DRIVE", "MNR", "MANOR"}
+    return strip_house_number(name) != name or bool(trailing and trailing[1] not in words)
 
 
 def norm_cad(street):
@@ -145,6 +167,7 @@ def suffix_of(name):
     return ""
 
 
+CARRIAGEWAYS = ("NB", "SB", "EB", "WB")
 DIR_WORDS = {"N": "N", "S": "S", "E": "E", "W": "W", "NORTH": "N", "SOUTH": "S", "EAST": "E", "WEST": "W"}
 
 
@@ -152,6 +175,8 @@ def directions(name):
     return {DIR_WORDS[t] for t in name.upper().split() if t in DIR_WORDS}
 
 
+# Words a landmark's name may add to the reported name and still be the same place.
+GENERIC_WORDS = {"THE", "OF", "AT", "AND", "INC", "LLC", "CO", "CORP", "BUILDING", "COMPLEX"}
 LANDMARK_WORDS = {"APTS": "APARTMENTS", "APT": "APARTMENTS", "MNR": "MANOR", "CTR": "CENTER", "PLZ": "PLAZA",
                   "HOSP": "HOSPITAL", "HTS": "HEIGHTS", "VLG": "VILLAGE", "TWRS": "TOWERS", "CMNTY": "COMMUNITY",
                   "COLL": "COLLEGE", "UNIV": "UNIVERSITY", "SCH": "SCHOOL", "HS": "HIGH SCHOOL", "MT": "MOUNT",
@@ -250,7 +275,14 @@ def midpoint(geom_m):
     return np.array([p.x, p.y])
 
 
-def n_pieces(geom_m, gap=150.0):
+PIECE_GAP = 150.0
+
+
+def line_parts(geom):
+    return [p for p in getattr(geom, "geoms", [geom]) if p.geom_type == "LineString" and p.length > 0]
+
+
+def n_pieces(geom_m, gap=PIECE_GAP):
     """Count clusters of pieces separated by more than `gap` meters."""
     parts = [geom_m] if geom_m.geom_type == "LineString" else list(getattr(geom_m, "geoms", []))
     clusters = []
@@ -267,6 +299,8 @@ class Geocoder:
     BUF = 200.0  # meters of tolerance at municipal boundaries
     MAX_ADDRESS_DENSITY = 1.0  # address-range proxy per meter; larger values are suspect
     MAX_EDGE_ADDRESSES = 1000
+    MIN_EXPECTED_ERROR = 25.0  # floor for street estimates: a one-sample stub must not claim 0 m
+    MIN_CAD_SHARE = 0.05  # below this share of the same-named TIGER road, CAD geometry is a leftover stub
 
     def __init__(self):
         roads = load(TIGER / "tl_2024_36065_roads" / "tl_2024_36065_roads")
@@ -297,16 +331,13 @@ class Geocoder:
         for n in self.geom:
             self.by_key[match_key(n)].append(n)
 
-        # Address counts per edge, grouped by street name, for weighting.
-        self.addr = defaultdict(list)  # norm name -> [(geom_m, addresses)]
+        # House-number ranges per edge, for weighting.
+        records = []
         for r, g in load(TIGER / "tl_2024_36065_addrfeat" / "tl_2024_36065_addrfeat"):
-            if not r["FULLNAME"]:
-                continue
-            n = 0
-            for a, b in ((r["LFROMHN"], r["LTOHN"]), (r["RFROMHN"], r["RTOHN"])):
-                if a.isdigit() and b.isdigit():
-                    n += abs(int(b) - int(a)) // 2 + 1
-            self.addr[norm_tiger(r["FULLNAME"])].append((to_m(g), n))
+            sides = [sorted((int(a), int(b))) if a.isdigit() and b.isdigit() else None
+                     for a, b in ((r["LFROMHN"], r["LTOHN"]), (r["RFROMHN"], r["RTOHN"]))]
+            records.append((r["TLID"], to_m(g), [range(s[0], s[1] + 1, 2) if s else () for s in sides]))
+        self.set_addresses(records)
 
         # Landmarks (points and areas) in and around the county.
         area = county.buffer(0.05)
@@ -334,6 +365,33 @@ class Geocoder:
                 geom = to_m(MultiLineString(feature["geometry"]["paths"]))
                 self.county_roads[city, county_name_key(attrs["FULL_STNAM"])].append((attrs["FULL_STNAM"], geom))
 
+    def set_addresses(self, records):
+        """Index (geometry, address count) by position from (edge id, geometry, house numbers per side) records.
+
+        TIGER repeats an edge under each of its road's names, so each house number counts once per edge and side.
+        """
+        self.addr, seen = [], defaultdict(set)
+        for edge, geom, sides in records:
+            n = sum(map(len, sides))
+            if not 0 < n <= min(self.MAX_EDGE_ADDRESSES, self.MAX_ADDRESS_DENSITY * geom.length):
+                continue
+            new = [set(numbers) - seen[edge, i] for i, numbers in enumerate(sides)]
+            for i, numbers in enumerate(new):
+                seen[edge, i] |= numbers
+            if any(new):
+                self.addr.append((geom, sum(map(len, new))))
+        self.addr_tree = STRtree([s for s, _ in self.addr])
+
+    def addresses_on(self, geom, area):
+        """Address edges lying along the geometry whatever name they carry (not streets crossing it), clipped to area."""
+        near, out = geom.buffer(1), []
+        for i in sorted(self.addr_tree.query(near, predicate="intersects")):
+            s, n = self.addr[i]
+            clip = s if area is None else s.intersection(area)
+            if clip.length > 0 and clip.intersection(near).length > .5 * clip.length:
+                out.append((clip, n * clip.length / s.length))
+        return out
+
     def county_street(self, name, city):
         """An exact county CAD name match, clipped to the reported municipality."""
         # Reference geometry can share a canonical name with already-mapped roads.
@@ -346,13 +404,22 @@ class Geocoder:
             return None  # A short CAD segment cannot resolve an unqualified east/west report.
         if name in {"NY STATE THRUWAY RAMP", "NYS THRUWAY RAMP", "INTERSTATE 90 RAMP"}:
             return None  # The report does not identify an exit or ramp direction.
-        matches = self.county_roads.get((city, county_name_key(target)), [])
+        key = county_name_key(target)
+        matches = self.county_roads.get((city, key), [])
         if not matches:
             return None
+        # CAD files a divided highway's carriageways separately; an unqualified report can mean either.
+        matches = matches + [m for d in CARRIAGEWAYS for m in self.county_roads.get((city, key + d), [])]
         area = self.poly(city).buffer(self.BUF)
         geom = unary_union([g for _, g in matches]).intersection(area)
         if geom.is_empty or geom.length <= 0:
             return None
+        # A route's CAD segments under its number can be a remnant, the rest being filed under local names. Other
+        # streets keep a short CAD extent, which follows the reporting area, unless it is only a sliver.
+        if key.startswith("ROUTE") or geom.length < self.MIN_EXPECTED_ERROR:
+            road = self.street(norm_cad(target), city)
+            if road and road["method"] != "fuzzy" and geom.length < self.MIN_CAD_SHARE * road["geom"].length:
+                return None
         # Marcy's CAD uses this generic label for separate turnarounds kilometers
         # apart. A name-only report cannot identify which one was involved.
         if county_name_key(name) == "UTURN" and n_pieces(geom) > 1:
@@ -390,13 +457,14 @@ class Geocoder:
         if (name, city) == ("MAIN ST, WHITESBORO", "WHITESBORO VILLAGE"):
             matched, method = self.resolve("MAIN ST", city)
             return (matched, "reviewed_alias") if matched and method == "exact" else (None, None)
-        alt = ORDINAL_RE.sub(lambda m: ORDINALS[m.group(1)], name)
-        alt = re.sub(r"^(\d+) ST\b", lambda m: m.group(1) + ordinal_suffix(int(m.group(1))) + " ST", alt)
+        alt = ordinal_name(name)
         muni = self.poly(city)
         if city and muni is None:
             return None, None  # An unsupported reported municipality is not an unknown local street.
         if muni is not None and muni.intersection(self.county_area).area < muni.area * .01:
             return None, None  # County-only TIGER roads cannot establish a neighboring-county road.
+        if muni is None and name.startswith("COUNTY ROUTE "):
+            return None, None  # Every county numbers its own routes.
         local = set(self.candidates(city)) if muni is not None else set()
         choices = []
         if name in self.geom:
@@ -424,6 +492,8 @@ class Geocoder:
             # An unqualified street name cannot establish which directional branch was reported.
             if not directions(name) and len({tuple(sorted(directions(c))) for c in fuzzy if directions(c)}) > 1:
                 return None, None
+            # Spelling variants of the best match are the same candidate; road() combines them.
+            fuzzy = fuzzy[:1] + [c for c in fuzzy[1:] if match_key(c) != match_key(fuzzy[0])]
             if len(fuzzy) > 1:
                 scores = [difflib.SequenceMatcher(None, alt, candidate).ratio() for candidate in fuzzy[:2]]
                 area = muni.buffer(self.BUF)
@@ -434,41 +504,55 @@ class Geocoder:
                 return fuzzy[0], "fuzzy"
         return None, None
 
+    def road(self, name, matched, area):
+        """-> matched road joined with adjoining spelling variants, and the variant stretches too far away to join"""
+        clip = lambda n: self.geom[n] if area is None else self.geom[n].intersection(area)
+        geom = clip(matched)
+        spellings = {n for key in (match_key(matched), match_key(ordinal_name(name))) for n in self.by_key.get(key, [])}
+        rest = [p for n in sorted(spellings - {matched}) for p in line_parts(clip(n))]
+        rest = [p for p in rest if p.difference(geom.buffer(1)).length > 1]
+        while near := [p for p in rest if p.distance(geom) <= PIECE_GAP]:
+            rest = [p for p in rest if p.distance(geom) > PIECE_GAP]
+            geom = unary_union([geom, *near])
+        return geom, rest
+
     def street(self, name, city):
-        """-> dict(geom_m, matched_name, method, precision) or None"""
+        """-> dict(geom_m, matched_name, method, precision, pieces) or None"""
         key = (name, city)
         if key in self._street:
             return self._street[key]
         out = None
         matched, method = self.resolve(name, city)
         if matched:
-            g, muni = self.geom[matched], self.poly(city)
-            if muni is not None:
-                clip = g.intersection(muni.buffer(self.BUF))
-                if not clip.is_empty and clip.length > 0:
-                    out = dict(geom=clip, matched=matched, method=method, precision="street", area=muni.buffer(self.BUF))
+            muni = self.poly(city)
+            area = None if muni is None else muni.buffer(self.BUF)
+            g, far = self.road(name, matched, area)
+            hit = dict(geom=g, matched=matched, method=method, area=area, pieces=n_pieces(unary_union([g, *far])))
+            if far and matched != name:
+                pass  # Several separate roads fit and none is spelled as reported.
+            elif muni is not None:
+                if g.length > 0:
+                    out = dict(hit, precision="street")
                 # No whole-road fallback: one nearby piece can share a name with distant roads.
-            elif g.length < 5_000 and n_pieces(g) == 1:
-                out = dict(geom=g, matched=matched, method=method, precision="street_nearby", area=None)
+            elif g.length < 5_000 and hit["pieces"] == 1:
+                out = dict(hit, precision="street_nearby")
         self._street[key] = out
         return out
 
+    def lookup(self, name, city):
+        """The published match for one reported street name: reviewed county CAD geometry, then TIGER."""
+        return self.county_street(name, city) or self.street(norm_cad(name), city)
+
     def place_on(self, hit, method="address"):
-        """Choose a point on a matched street. method: address | uniform | midpoint."""
+        """Choose a point on a matched street. method: address (published; road length for CAD) | uniform | midpoint."""
         g = hit["geom"]
         if method == "midpoint":
             p = midpoint(g)
             pts, ws = samples(g)
             d = np.sqrt(((pts - p) ** 2).sum(-1)) if len(pts) else np.zeros(1)
             return p, float((d * ws).sum() / ws.sum()) if len(pts) else 0.0, float(d.max())
-        if method == "address":
-            segs = [(s, n) for s, n in self.addr.get(hit["matched"], [])
-                    if s.length > 0 and 0 < n <= self.MAX_EDGE_ADDRESSES
-                    and n / s.length <= self.MAX_ADDRESS_DENSITY]
-            if hit["area"] is not None:
-                segs = [(clip, n * clip.length / s.length) for s, n in segs if s.intersects(hit["area"])
-                        for clip in [s.intersection(hit["area"])]]
-            segs = [(s, n) for s, n in segs if not s.is_empty and s.length > 0 and n > 0]
+        if method == "address" and not hit.get("method", "").startswith("county_roads"):
+            segs = self.addresses_on(g, hit["area"])
             if segs:
                 geoms, dens = [], []
                 for s, n in segs:
@@ -518,6 +602,8 @@ class Geocoder:
                         "SCHOOL", "CHURCH", "CEMETERY", "HOSPITAL"}
             if (lt & specific) - qt:
                 continue  # A resort's heliport is not the resort itself.
+            if qt < lt and lt - qt - GENERIC_WORDS:
+                continue  # "Oneida Lake Beach East" is one place on "ONEIDA LAKE", not the lake.
             score = difflib.SequenceMatcher(None, q, ln).ratio()
             if qt and qt <= lt:
                 score = max(score, 0.9)
@@ -540,29 +626,26 @@ def main():
         # Coordinate-only dispatches are preserved individually by attach_geocodes.py.
         # A (blank street, city) lookup must never stand in for a reported point.
         if r.street:
-            raw_parts = r.street.split(" / ")
-            parts = [norm_cad(p) for p in raw_parts]
-            if len(parts) == 2:
-                a, b = [gc.county_street(raw, r.city) or gc.street(part, r.city)
-                        for raw, part in zip(raw_parts, parts)]
+            hits = [gc.lookup(part, r.city) for part in r.street.split(" / ")]
+            if len(hits) == 2:
+                a, b = hits
                 if a and b:
                     x = a["geom"].intersection(b["geom"])
                     if x.geom_type == "Point":
-                        p = x if x.geom_type == "Point" else x.representative_point()
-                        lat, lon = to_deg(p)
+                        lat, lon = to_deg(x)
                         row.update(latitude=lat, longitude=lon, precision="intersection", match_method="intersection",
-                                   matched_name=f"{a['matched']} / {b['matched']}", expected_error_m=0, max_error_m=0)
+                                   matched_name=f"{a['matched']} / {b['matched']}")  # no error estimate for a crossing
             if row["precision"] == "none":
-                for raw, part in zip(raw_parts, parts):
-                    hit = gc.county_street(raw, r.city) or gc.street(part, r.city)
+                for hit in hits:
                     if hit:
-                        p, err, mx = gc.place_on(hit, "uniform" if hit["method"].startswith("county_roads") else "address")
+                        p, err, mx = gc.place_on(hit)
+                        err = max(err, gc.MIN_EXPECTED_ERROR)
                         lat, lon = to_deg(Point(p))
                         row.update(latitude=lat, longitude=lon, precision=hit["precision"], match_method=hit["method"],
                                    matched_name=hit["matched"], street_length_m=round(hit["geom"].length),
                                    expected_error_m=None if hit["precision"] == "landmark" else round(err),
-                                   max_error_m=None if hit["precision"] == "landmark" else round(mx),
-                                   n_pieces=n_pieces(hit["geom"]))
+                                   max_error_m=None if hit["precision"] == "landmark" else round(max(mx, err)),
+                                   n_pieces=hit.get("pieces") or n_pieces(hit["geom"]))
                         break
             if row["precision"] == "none" and muni is not None:
                 lm = gc.landmark(r.street, r.city)
