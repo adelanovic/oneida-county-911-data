@@ -35,9 +35,14 @@ def merge(folder, mode, republish=False, reviewed="", today=None):
     if mode not in COLLECTING and (payload or ledger != previous):
         raise ValueError(f"Mode {mode} cannot add reports")
     manifest = snapshot.rows(snapshot.MANIFEST)
-    additions = intake.check_additions(payload, manifest, intake.coverage(snapshot.RAW),
-                                       today or intake.utc_today(), intake.reviewed_dates(reviewed))
+    additions, aside = intake.check_additions(payload, manifest, intake.coverage(snapshot.RAW),
+                                              today or intake.utc_today(), intake.reviewed_dates(reviewed),
+                                              intake.report_days(snapshot.RAW))
+    intake.set_aside([(m["file"].removeprefix("reports/"), reason) for m, reason in aside])
     published = {m["report_date"] for m in manifest} | {m["report_date"] for m, _ in additions}
+    for day in {m["report_date"] for m, _ in aside} - published:
+        if ledger.get(day, {}).get("status") == "validated":
+            ledger[day]["status"] = "retry"
     intake.check_ledger(previous, ledger, published)
     if additions:
         if not intake.append_cache(snapshot.RAW, snapshot.LOG, manifest, additions):

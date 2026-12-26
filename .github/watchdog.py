@@ -1,4 +1,8 @@
-"""Dispatch only a missing primary run. Failed validations need human review."""
+"""Dispatch only a missing primary run. Failed validations and set-aside reports need human review.
+
+A run that set a report aside ends red after publishing the others. Repeating it would give the
+same result, so it is reported here and never dispatched again.
+"""
 from datetime import datetime, timedelta, timezone
 import json
 import os

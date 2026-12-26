@@ -34,6 +34,22 @@ class WatchdogTests(unittest.TestCase):
         self.assertEqual(decide(dict(run, status="queued")), "busy")
         self.assertEqual(decide(run), "covered")
         self.assertEqual(decide(run, dict(run, id=2, conclusion="failure")), "review")
+        self.assertEqual(decide(dict(run, conclusion="failure"), dict(run, id=2)), "covered")
+
+    @patch.object(guard.subprocess, "run")
+    def test_run_with_set_aside_reports_is_reported_but_not_repeated(self, dispatch):
+        """Such a run published its valid reports and then ended red."""
+        def check(*modes):
+            guard.check_slots(datetime(2026, 12, 21, 23, 17, tzinfo=timezone.utc), [dict(
+                id=i, status="completed", display_title="Oneida " + mode, conclusion="failure",
+                created_at="2026-12-21T20:00:00Z", html_url="run") for i, mode in enumerate(modes)], "sample/repo")
+
+        with self.assertRaisesRegex(SystemExit, "daily, recovery"):
+            check("daily", "recovery")
+        dispatch.assert_not_called()
+        with self.assertRaisesRegex(SystemExit, "daily"):
+            check("daily")
+        self.assertEqual(dispatch.call_args.args[0][-1], "mode=recovery")
 
     @patch.object(guard.subprocess, "run")
     def test_late_watchdog_checks_each_slot(self, dispatch):

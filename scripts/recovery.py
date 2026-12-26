@@ -1,11 +1,12 @@
 """Small, resumable batches for the county archive across calendar years."""
-import csv
 from datetime import date, timedelta
+from http.client import HTTPException
 import json
+import os
 from pathlib import Path
 import sys
 import time
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backfill
@@ -14,7 +15,7 @@ import daily
 LEDGER = daily.ROOT / "sources/recovery.json"
 
 
-def recover(covered, ledger, fetch=daily.fetch, pause=time.sleep, today=None):
+def recover(covered, ledger, fetch=daily.fetch, pause=time.sleep, today=None, reviewed=()):
     today = today or date.today()
     found = {}
     # Probe one mid-month report per missing summer month first. Then
@@ -39,12 +40,14 @@ def recover(covered, ledger, fetch=daily.fetch, pause=time.sleep, today=None):
     def priority(day):
         attempts = ledger.get(day.isoformat(), {}).get("attempts", 0)
         sample = day.day == 15 and day.month in (5, 6, 7)
-        return attempts, not sample, day.day, day.month
+        return day not in reviewed, attempts, not sample, day.day, day.month
 
     pending.sort(key=priority)
     for d in pending[:3]:
         key = d.isoformat()
-        record = {"checked": today.isoformat(), "attempts": ledger.get(key, {}).get("attempts", 0) + 1, "results": {}}
+        # Only a report that passes every check changes this to validated.
+        record = {"checked": today.isoformat(), "attempts": ledger.get(key, {}).get("attempts", 0) + 1,
+                  "results": {}, "status": "retry"}
         ledger[key] = record
         for url in backfill.candidates(d):
             pause(20)
@@ -55,45 +58,39 @@ def recover(covered, ledger, fetch=daily.fetch, pause=time.sleep, today=None):
                 record["results"][url] = exc.code
                 if exc.code == 404:
                     continue
-                record["status"] = "retry"
                 return found
-            except (URLError, TimeoutError, ConnectionError):
+            except (OSError, HTTPException):
                 record["results"][url] = "connection_error"
-                record["status"] = "retry"
                 return found
+            except ValueError:
+                record["results"][url] = "rejected"
+                print(f"::warning::Redirected or oversized response for {key}. Deferred for retry.")
+                continue
             if not body.startswith(b"%PDF-"):
                 record["results"][url] = "not_pdf"
-                record["status"] = "retry"
                 print(f"::warning::Non-PDF response for {key}. Deferred for retry.")
-                break
+                continue
             record["results"][url] = 200
             found[url] = (key, body)
-            record["status"] = "downloaded"
             break
         else:
-            record["status"] = "not_found"
+            if set(record["results"].values()) == {404}:
+                record["status"] = "not_found"
     return found
 
 
 def main():
     ledger = json.loads(LEDGER.read_text()) if LEDGER.exists() else {}
-    covered = daily.covered_dates()
-    found = recover(covered, ledger)
-    if found:
-        def download(url):
-            return found[url][1]
-
-        with daily.MANIFEST.open(encoding="utf8", newline="") as f:
-            additions = daily.collect(list(csv.DictReader(f)), found, download)
-        if len(additions) != len(found):
-            raise ValueError("Unexpected duplicate county report")
-        for meta, _ in additions:
-            if meta["report_date"] != found[meta["source_url"]][0]:
-                raise ValueError("County filename and dispatch date differ")
-            ledger[meta["report_date"]]["status"] = "validated"
-        daily.ingest(found, download)
-    print({key: value["status"] for key, value in ledger.items()})
-    LEDGER.write_text(json.dumps(ledger, indent=2, sort_keys=True) + "\n")
+    reviewed = daily.intake.reviewed_dates(os.environ.get("REVIEWED_DATES"))
+    try:
+        found = recover(daily.covered_dates(), ledger, reviewed=reviewed)
+        if found:
+            expected = {url: key for url, (key, _) in found.items()}
+            for meta, _ in daily.ingest(found, lambda url: found[url][1], expected):
+                ledger[meta["report_date"]]["status"] = "validated"
+    finally:
+        print({key: value["status"] for key, value in ledger.items()})
+        LEDGER.write_text(json.dumps(ledger, indent=2, sort_keys=True) + "\n")
 
 
 if __name__ == "__main__":

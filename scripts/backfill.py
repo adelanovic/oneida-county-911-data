@@ -1,8 +1,8 @@
 """Recover missing daily PDFs using the county's published filename conventions."""
 import argparse
 import calendar
-import csv
 from datetime import date, timedelta
+from http.client import HTTPException
 from pathlib import Path
 import sys
 import time
@@ -17,9 +17,10 @@ CACHE = daily.ROOT / "output/backfill"
 
 def candidates(day):
     month = calendar.month_name[day.month]
-    base = f"{daily.HOST}/assets/911SummaryReports/{day:%Y/%m}/"
-    yield base + f"{month}-{day.day}-{day.year}.pdf"
-    yield base + quote(f"{month} {day.day}, {day.year}.pdf", safe=",")
+    for folder in daily.intake.folders(day):
+        base = f"{daily.intake.FOLDER}{folder}/"
+        yield base + f"{month}-{day.day}-{day.year}.pdf"
+        yield base + quote(f"{month} {day.day}, {day.year}.pdf", safe=",")
 
 
 def retrieve(url):
@@ -33,7 +34,7 @@ def retrieve(url):
                 return None
             raise
         if not data.startswith(b"%PDF-"):
-            raise ValueError(f"Unexpected response for {url}")
+            raise ValueError("Expected PDF")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
     return path.read_bytes()
@@ -48,25 +49,35 @@ def main():
     if not 0 <= (args.end - args.start).days <= 92:
         parser.error("Choose up to 93 days in chronological order")
     days = daily.covered_dates()
-    found = {}
-    day = args.start
-    while day <= args.end:
-        if day.isoformat() not in days:
-            for url in candidates(day):
-                if retrieve(url):
-                    found[url] = day.isoformat()
-                    print(day, "downloaded", flush=True)
-                    break
-            else:
-                print(day, "unresolved", flush=True)
-        day += timedelta(days=1)
+    found, aside, day = {}, [], args.start
+    try:
+        while day <= args.end:
+            if day.isoformat() not in days:
+                problem = ""
+                for url in candidates(day):
+                    try:
+                        body = retrieve(url)
+                    except HTTPError as error:
+                        error.close()
+                        problem = f"Download failed ({error.code})"
+                    except ValueError as error:
+                        problem = str(error)
+                    else:
+                        if body:
+                            found[url] = day.isoformat()
+                            print(day, "downloaded", flush=True)
+                            break
+                else:
+                    print(day, "unresolved", flush=True)
+                    if problem:
+                        aside.append((day.isoformat(), problem))
+            day += timedelta(days=1)
+    except (OSError, HTTPException) as error:
+        aside.append((day.isoformat(), f"Stopped checking here ({type(error).__name__})"))
     if args.apply:
-        with daily.MANIFEST.open(encoding="utf8", newline="") as f:
-            checked = daily.collect(list(csv.DictReader(f)), found, retrieve)
-        for meta, _ in checked:
-            if meta["report_date"] != found[meta["source_url"]]:
-                raise ValueError(f"Filename differs from content for {meta['file']}")
-        daily.ingest(found, retrieve)
+        daily.ingest(found, retrieve, found, aside)
+    else:
+        daily.intake.set_aside(aside)
 
 
 if __name__ == "__main__":

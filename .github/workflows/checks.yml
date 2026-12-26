@@ -28,6 +28,18 @@ jobs:
           node tests/network.cjs
           node tests/security.cjs
           test -z "$(git ls-files -- docs)"
-          for suite in watchdog recovery daily extraction publication yearly_assets storage location_assignment snapshot report_overlap; do
+          for suite in watchdog recovery daily extraction publication yearly_assets storage location_assignment snapshot report_overlap build_dataset import_county rehearse_new_year; do
             python -I -B -m unittest discover -s tests -p "test_${suite}.py"
           done
+          # Most geocoding tests need Census files from the private archive. These four use made-up geometry.
+          python -B - <<'EOF'
+          import sys, unittest
+          sys.path.insert(0, "tests")
+          from test_geocoding import GeocodingRegressionTests as Tests
+          Tests.setUpClass = classmethod(lambda cls: None)
+          names = ["test_alphanumeric_house_number_does_not_break_numbered_streets",
+                   "test_similarly_scored_different_roads_remain_unresolved",
+                   "test_clipping_preserves_address_density", "test_implausible_address_ranges_do_not_dominate"]
+          result = unittest.TextTestRunner().run(unittest.TestSuite(map(Tests, names)))
+          sys.exit(not result.wasSuccessful())
+          EOF

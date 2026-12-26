@@ -71,7 +71,7 @@ def check_base(api=gh):
 
 
 def check_live(fetch=urlopen):
-    """Detect an earlier run that committed data but did not finish publishing it."""
+    """Detect data or page code on main that was never published."""
     owner, name = os.environ["GITHUB_REPOSITORY"].split("/")
     request = Request(f"https://{owner.lower()}.github.io/{name}/{publication.VERSION}?check={time.time_ns()}",
                       headers={"User-Agent": "Oneida911Dataset/1.0", "Cache-Control": "no-cache"})
@@ -88,7 +88,7 @@ def check_live(fetch=urlopen):
         behind = False
         print("::warning::Public site check failed. The next run will repeat it.")
     if behind:
-        print("The public site is behind the committed data and will be republished.")
+        print("The public site is behind main and will be republished.")
     output(republish=str(behind).lower())
 
 

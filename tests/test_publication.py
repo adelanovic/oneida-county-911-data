@@ -142,6 +142,30 @@ class Publication(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "total"):
                 pub.transfer(root, folder, "append", False, digest)
 
+    def test_reviewed_revision_may_lower_the_total(self):
+        for name, total, accepted in [(NAME, 999, False), (NAME.replace(".pdf", "-v2.pdf"), 999, True)]:
+            with self.subTest(name=name), checkout() as (top, root):
+                folder, digest = update(top, total)
+                path = folder / pub.MANIFEST
+                path.write_bytes(path.read_bytes().replace(NAME.encode(), name.encode()))
+                if accepted:
+                    pub.transfer(root, folder, "append", False, digest)
+                else:
+                    with self.assertRaisesRegex(ValueError, "total does not match"):
+                        pub.transfer(root, folder, "append", False, digest)
+
+    def test_version_changes_with_page_code_but_not_rebuilt_data(self):
+        with checkout() as (_, root):
+            before = pub.version(root)
+            (root / "geo").mkdir(exist_ok=True)
+            (root / "geo/map_data.json").write_text("{}")
+            (root / "geo/locations.csv").write_text("x")
+            self.assertEqual(pub.version(root), before)
+            (root / "geo/network.js").write_text("changed")
+            after = pub.version(root)
+            self.assertEqual(after["manifest"], before["manifest"])
+            self.assertNotEqual(after["code"], before["code"])
+
     def test_published_readmes_allow_only_count_changes(self):
         for name in pub.READMES:
             text = (root / name).read_bytes()
@@ -286,7 +310,7 @@ class WorkflowBoundaries(unittest.TestCase):
         text = (root / release.WORKFLOW).read_text(encoding="utf8")
         parts = re.split(r"^  ([a-z]+):\n", text.split("\njobs:\n")[1], flags=re.M)
         jobs = dict(zip(parts[1::2], parts[2::2]))
-        self.assertEqual(list(jobs), ["prepare", "collect", "build", "assemble", "publish"])
+        self.assertEqual(list(jobs), ["prepare", "collect", "build", "assemble", "publish", "review"])
         for name, job in jobs.items():
             with self.subTest(job=name):
                 keyed = name in ("prepare", "build")
@@ -297,7 +321,17 @@ class WorkflowBoundaries(unittest.TestCase):
                 self.assertEqual("contents: write" in job, name == "assemble")
                 self.assertEqual("pip install" in job, name in ("prepare", "collect", "build"))
                 self.assertEqual("id-token: write" in job, name == "publish")
-        self.assertNotIn("${{ inputs", "".join(re.findall(r"run: \|\n((?: {10}.*\n|\n)+)", text)))
+        scripts = "".join(re.findall(r"run: \|\n((?: {10}.*\n|\n)+)", text))
+        self.assertNotIn("${{ inputs", scripts)
+        self.assertNotIn("${{ needs", scripts)
+        # Set-aside reports turn the run red only after everything else, whatever happened to it.
+        for line in ("needs: [collect, build, assemble, publish]", "if: ${{ !cancelled() }}", "permissions: {}",
+                     "COLLECTED: ${{ needs.collect.outputs.set_aside }}", "MERGED: ${{ needs.build.outputs.set_aside }}"):
+            self.assertIn(line, jobs["review"])
+        self.assertTrue(all("set_aside" not in line for name in ("assemble", "publish") for line in jobs[name].splitlines()))
+        for job in ("collect", "build"):
+            self.assertIn("REVIEWED_DATES: ${{ inputs.reviewed_dates }}", jobs[job])
+        self.assertIn("id: reports\n", jobs["collect"])
         after = jobs["build"].split("pipeline.py merge")[1]
         self.assertNotIn("secrets.", after)
         for paths in re.findall(r"upload-artifact@.*?path: (.*?)\n", text, flags=re.S):

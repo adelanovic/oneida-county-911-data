@@ -11,7 +11,7 @@ on:
         options: [daily, october-november, recovery, verify, refresh, redeploy]
         default: daily
       reviewed_dates:
-        description: Dates (YYYY-MM-DD) whose unusual volume or missing hours you checked against the county PDF
+        description: Dates (YYYY-MM-DD) whose unusual volume, missing hours or -vN replacement you checked against the county PDF
         type: string
         default: ''
 permissions:
@@ -27,6 +27,7 @@ env:
 #   collect         downloads and parses PDFs without any secret
 #   assemble        can write to the repository but installs no packages and has no key
 #   publish         can deploy Pages and nothing else
+#   review          fails the run last if collect or build set a report aside
 jobs:
   prepare:
     if: github.ref == 'refs/heads/main'
@@ -76,6 +77,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       republish: ${{ steps.live.outputs.republish }}
+      set_aside: ${{ steps.reports.outputs.set_aside }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,10 +98,12 @@ jobs:
           python -I -B -m unittest discover -s tests -p 'test_daily.py'
           python -I -B -m unittest discover -s tests -p 'test_extraction.py'
       - name: Check public reports
+        id: reports
         env:
           ONEIDA_COVERED: ${{ needs.prepare.outputs.covered }}
           ONEIDA_TRANSFER: ${{ runner.temp }}/reports
           ONEIDA_TRANSFER_KEY: ${{ needs.prepare.outputs.transfer_key }}
+          REVIEWED_DATES: ${{ inputs.reviewed_dates }}
         run: |
           case "$MODE" in
             daily) python -I -B scripts/daily.py ;;
@@ -132,6 +136,7 @@ jobs:
       segment: ${{ steps.merge.outputs.segment }}
       publish: ${{ steps.merge.outputs.publish }}
       map_hash: ${{ steps.pack.outputs.map_hash }}
+      set_aside: ${{ steps.merge.outputs.set_aside }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -208,6 +213,19 @@ jobs:
           path: ${{ runner.temp }}/data
           if-no-files-found: error
           retention-days: 1
+      # The tested data is already packed. This changes only the disposable runner.
+      - name: Rehearse the first report of next year
+        if: env.MODE == 'verify'
+        run: |
+          python -I -B scripts/rehearse_new_year.py
+          python -I -B build_dataset.py > "$RUNNER_TEMP/rehearsal.log"
+          python -I -B geo/geocode.py
+          python -I -B geo/attach_geocodes.py
+          python -I -B geo/build_map_data.py
+          python -I -B geo/build_network.py
+          python -I -B geo/make_map_page.py geo/vendor/leaflet-1.9.4.css
+          node tests/network.cjs geo/map_data.json
+          BROWSER_PATH="$(which google-chrome)" node tests/ui.cjs
 
   assemble:
     needs: [prepare, build]
@@ -287,3 +305,21 @@ jobs:
           fi
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deploy
+
+  # Valid reports are already public here. This keeps the others from going unnoticed.
+  review:
+    needs: [collect, build, assemble, publish]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail if a report was set aside
+        env:
+          COLLECTED: ${{ needs.collect.outputs.set_aside }}
+          MERGED: ${{ needs.build.outputs.set_aside }}
+        run: |
+          if [[ "${COLLECTED:-0}" != 0 || "${MERGED:-0}" != 0 ]]; then
+            echo '::error::Some reports were set aside. See the "Set aside" warnings and ARCHIVE.md.'
+            exit 1
+          fi

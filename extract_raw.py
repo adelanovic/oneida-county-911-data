@@ -66,7 +66,11 @@ def stated_total(doc, fmt):
 
 
 def parse_file(path):
-    doc = pymupdf.open(path)
+    with pymupdf.open(path) as doc:
+        return parse_document(doc)
+
+
+def parse_document(doc):
     fmt = detect_format(doc)
     rows, agency_groups, issues = [], [], []
     current_group = None
@@ -140,8 +144,12 @@ def parse_file(path):
         rec["agency_group"] = r["group"]
         out.append(rec)
     total = stated_total(doc, fmt)
-    if total is None and agency_groups:  # some 2026 reports omit the grand total
-        total = sum(g["stated"] or 0 for g in agency_groups)
+    if total is None:  # some 2026 reports omit the grand total, so only the footer can show a missing page
+        if agency_groups:
+            total = sum(g["stated"] or 0 for g in agency_groups)
+        footers = re.findall(r"\bPage\s+(\d+)\s+of\s+(\d+)\b", doc[-1].get_text())
+        if not footers or footers[-1] != (str(len(doc)), str(len(doc))):
+            issues.append(f"no grand total and the last page is not page {len(doc)} of {len(doc)}")
     for g in agency_groups:
         if g["stated"] is not None and g["stated"] != g["count"]:
             issues.append(f"agency group {g['name']}: stated {g['stated']} parsed {g['count']}")

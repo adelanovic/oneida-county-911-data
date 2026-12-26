@@ -1,7 +1,8 @@
 """Validate parsed county reports before they join the archive. Standard library only; never opens a PDF."""
 from collections import Counter, defaultdict
 import csv
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+import os
 import re
 from statistics import median
 from urllib.parse import unquote
@@ -19,6 +20,20 @@ MAX_REPORTS, MAX_ROWS, MAX_CELL = 100, 5000, 200
 # Complete new-format days have ranged from 0.70 to 1.38 times the recent median and
 # filled at least 23 hours. The limits leave room for storms and catch partial reports.
 LOW, HIGH, MIN_HOURS, WINDOW, MIN_BASELINE = 0.5, 2.5, 20, 28, 7
+
+
+class SetAside(ValueError):
+    """One valid report needs review. The rest of the batch can continue."""
+
+
+def set_aside(items):
+    """Warn about each report that needs review and give the last workflow job their number."""
+    for name, reason in items:
+        # Link text comes from the county page, so keep it from forming another workflow command.
+        print("::warning::" + re.sub(r"[^\w ,().:;/'-]", "?", f"Set aside {name}: {reason}", flags=re.A)[:400])
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf8") as stream:
+            stream.write(f"set_aside={len(items)}\n")
 
 
 def iso(value):
@@ -109,52 +124,114 @@ def coverage(raw):
     return result
 
 
+def report_days(raw):
+    """Return {report file: its dispatch dates} from the restored extraction."""
+    stamps = defaultdict(set)
+    with raw.open(encoding="utf8", newline="") as stream:
+        for row in csv.DictReader(stream):
+            stamps[row["source_file"]].add(row["datetime"].split()[0])
+    return {name: {datetime.strptime(day, "%m/%d/%Y").date() for day in days} for name, days in stamps.items()}
+
+
+def published_days(manifest, covered, contents=()):
+    """Map published reports to their dates. Covered dates without a known report stay taken."""
+    contents = dict(contents)
+    published = {m["file"]: {iso(m["report_date"])} | contents.get(m["file"], set()) for m in manifest}
+    published[""] = {iso(d) for d in covered} - set().union(*published.values())
+    return published
+
+
+def version(name):
+    """Split a filename into its stem and revision, exactly as build_dataset.py does."""
+    match = re.search(r"-v([0-9]+)\.pdf$", name)
+    return (name[:match.start()] + ".pdf", int(match[1])) if match else (name, 1)
+
+
+def superseded(name, published):
+    stem, number = version(name)
+    return any(version(other)[0] == stem and version(other)[1] > number for other in published)
+
+
+def check_overlap(name, day, published, reviewed):
+    """Allow a repeated date only for a reviewed -vN replacement of every report that covers it.
+
+    The dataset keeps only the highest revision of a stem, so one with other dates would erase them.
+    """
+    stem, number = version(name)
+    prior = {other: days for other, days in published.items() if day in days or version(other)[0] == stem}
+    if any(version(other)[0] != stem or version(other)[1] >= number or days != {day} for other, days in prior.items()):
+        raise SetAside(f"Review overlapping report: {day}")
+    if prior and day not in reviewed:
+        raise SetAside(f"Review {day}: this revision replaces a published report. "
+                       f"If it is complete, add {day} to reviewed_dates")
+
+
 def check_volume(day, hours, volumes):
     """Compare a daily report with the closest published days in the same format."""
     if len(hours) < MIN_HOURS:
-        raise ValueError(f"Review {day}: dispatches fall in only {len(hours)} hours, so the report may be partial")
+        raise SetAside(f"Review {day}: dispatches fall in only {len(hours)} hours, so the report may be partial")
     nearest = sorted(volumes, key=lambda other: (abs(other - day), other))[:WINDOW]
     if len(nearest) >= MIN_BASELINE:
         usual, count = median(volumes[d] for d in nearest), sum(hours.values())
         if not LOW * usual <= count <= HIGH * usual:
-            raise ValueError(f"Review {day}: {count} dispatches against a typical {usual:g}")
+            raise SetAside(f"Review {day}: {count} dispatches against a typical {usual:g}")
 
 
 def reviewed_dates(value):
     return {iso(part) for part in re.split(r"[\s,]+", value or "") if part}
 
 
-def check_additions(payload, manifest, covered, today, reviewed=()):
-    """Accept only complete, single-day reports for uncovered dates."""
+def check_report(meta, rows, today):
+    """Check one public daily report and return its date and Counter(hour)."""
+    check_meta(meta)
+    if not meta["source_url"] or meta["response_count"] > MAX_ROWS or meta["bytes"] > 20_000_000:
+        raise ValueError("Expected a public daily report")
+    days = check_rows(meta, rows, today)
+    day = iso(meta["report_date"])
+    if set(days) != {day}:
+        raise ValueError(f"Expected one day of dispatches: {day}")
+    return day, days[day]
+
+
+def check_additions(payload, manifest, covered, today, reviewed=(), contents=()):
+    """Return complete single-day reports, and those set aside as (metadata, reason).
+
+    collect already drops malformed reports, so one here means a damaged transfer and stops the batch.
+    """
     if not isinstance(payload, list) or len(payload) > MAX_REPORTS:
         raise ValueError("Unexpected report batch")
     known = {key: {m[key] for m in manifest} for key in ("file", "sha256")}
     urls = {unquote(m["source_url"]) for m in manifest if m["source_url"]}
-    taken = {iso(d) for d in {m["report_date"] for m in manifest} | set(covered)}
+    published = published_days(manifest, covered, contents)
     volumes = {iso(d): entry["B"] for d, entry in covered.items() if "B" in entry}
-    accepted = []
+    accepted, aside = [], []
     for item in payload:
         if not isinstance(item, list) or len(item) != 2:
             raise ValueError("Unexpected report entry")
         meta, rows = item
-        check_meta(meta)
-        if not meta["source_url"] or meta["response_count"] > MAX_ROWS or meta["bytes"] > 20_000_000:
-            raise ValueError("Expected a public daily report")
-        days = check_rows(meta, rows, today)
-        day = iso(meta["report_date"])
-        if set(days) != {day}:
-            raise ValueError(f"Expected one day of dispatches: {day}")
+        day, hours = check_report(meta, rows, today)
         url = unquote(meta["source_url"])
-        if day in taken or url in urls or any(meta[key] in known[key] for key in known):
-            raise ValueError(f"Review overlapping report: {day}")
-        if day not in reviewed:
-            check_volume(day, days[day], volumes)
-        taken.add(day)
+        if url in urls or any(meta[key] in known[key] for key in known):
+            raise ValueError(f"Repeated report: {day}")
         urls.add(url)
         for key in known:
             known[key].add(meta[key])
+        try:
+            check_overlap(meta["file"], day, published, reviewed)
+            if day not in reviewed:
+                check_volume(day, hours, volumes)
+        except SetAside as error:
+            aside.append((meta, str(error)))
+            continue
+        published[meta["file"]] = {day}
         accepted.append((meta, rows))
-    return sorted(accepted, key=lambda pair: pair[0]["report_date"])
+    return sorted(accepted, key=lambda pair: pair[0]["report_date"]), aside
+
+
+def folders(day):
+    """The county files a report by upload month, so the last three days can be in the next month."""
+    ahead = day + timedelta(days=3)
+    return [f"{day:%Y/%m}"] + ([f"{ahead:%Y/%m}"] if ahead.month != day.month else [])
 
 
 def check_ledger(before, after, published):
@@ -172,10 +249,10 @@ def check_ledger(before, after, published):
         iso(record["checked"])
         whole(record["attempts"], 1, 100_000)
         for url, result in record["results"].items():
-            if (not url.startswith(f"{FOLDER}{day:%Y/%m}/") or len(url) > 300
+            if (not url.startswith(tuple(f"{FOLDER}{folder}/" for folder in folders(day))) or len(url) > 300
                     or not REPORT.fullmatch(unquote(url.removeprefix(FOLDER)))):
                 raise ValueError(f"Unexpected recovery URL: {key}")
-            if result not in ("connection_error", "not_pdf"):
+            if result not in ("connection_error", "not_pdf", "rejected"):
                 whole(result, 100, 599)
         if before.get(key, {}).get("status") == "validated":
             raise ValueError(f"Validated recovery entry changed: {key}")

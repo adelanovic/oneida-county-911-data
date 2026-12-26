@@ -51,6 +51,60 @@ class ExtractionRegressionTests(unittest.TestCase):
         self.assertEqual((fmt, total, issues), ("A", 3, []))
         self.assertEqual([(r["page"], r["city"]) for r in rows], [(1, "UTICA"), (2, "UTICA"), (2, "ROME")])
 
+    def parse(self, *pages):
+        """Draw current-layout pages from (y, cells) lines and parse them."""
+        with tempfile.TemporaryDirectory() as directory, extract.pymupdf.open() as doc:
+            for lines in pages:
+                page = doc.new_page()
+                for y, *cells in lines:
+                    for x, value in zip((20, 108, 182, 254, 326), cells):
+                        page.insert_text((x, y), value, fontsize=6)
+            path = Path(directory) / "generated.pdf"
+            doc.save(path)
+            return extract.parse_file(path)
+
+    title = (30, "Oneida County Media Report")
+    header = (70, "Date/Time", "Agency", "Incident Type", "Location", "Venue")
+
+    def row(self, y, clock, kind="TEST"):
+        return y, f"12/04/2026 {clock}", "TEST FD", kind, "TEST ST", "UTICA"
+
+    def test_row_continuing_over_a_page_break_keeps_its_text_and_needs_review(self):
+        fmt, rows, total, issues = self.parse(
+            [self.title, (42, "Total Records : 3"), self.header, (100, "Agency: TEST FD (3)"),
+             self.row(115, "01:00"), self.row(700, "02:00", "TRAFFIC")],
+            [self.header, (90, "", "", "ACCIDENT", "EXTENSION"), self.row(110, "03:00")])
+        self.assertEqual((fmt, total, len(rows)), ("B", 3, 3))
+        self.assertEqual(rows[1], dict(datetime="12/04/2026 02:00", agency="TEST FD", response_type="TRAFFIC\nACCIDENT",
+                                       location="TEST ST\nEXTENSION", city="UTICA", page=1, agency_group="TEST FD"))
+        self.assertEqual((rows[2]["page"], rows[2]["response_type"]), (2, "TEST"))
+        self.assertEqual(issues, ["page 2: 2 words continued from previous page"])
+        *_, issues = self.parse([self.title, (42, "Total Records : 1"), self.header, (90, "", "", "STRAY"), self.row(110, "03:00")])
+        self.assertEqual(issues, ["page 1: 1 orphan words before first row"])
+
+    def test_agency_count_mismatch_is_reported(self):
+        page = [self.title, (42, "Total Records : 3"), self.header, (100, "Agency: TEST FD (1)"), self.row(115, "01:00"),
+                (130, "Agency: TEST PD (3)"), self.row(145, "02:00"), self.row(160, "03:00")]
+        fmt, rows, total, issues = self.parse(page)
+        self.assertEqual([r["agency_group"] for r in rows], ["TEST FD", "TEST PD", "TEST PD"])
+        self.assertEqual((total, issues), (3, ["agency group TEST PD: stated 3 parsed 2"]))
+
+    def test_missing_grand_total_requires_the_last_page(self):
+        lines = [self.title, self.header, (100, "Agency: TEST FD (1)"), self.row(115, "01:00")]
+        total = (42, "Total Records : 1")
+        # A report without a total can end with a page that has only the footer.
+        *_, count, issues = self.parse([*lines, (750, "Page 1 of 1")])
+        self.assertEqual((count, issues), (1, []))
+        *_, issues = self.parse([*lines, (750, "Page 1 of 2")], [(750, "Page 2 of 2")])
+        self.assertEqual(issues, ["page 2: no table header"])
+        for pages in ([[*lines, (750, "Page 1 of 2")]], [lines], [[*lines, (750, "Page 1 of 2")], [self.header, (750, "Page 2 of 3")]]):
+            *_, issues = self.parse(*pages)
+            self.assertEqual(len(issues), 1)
+            self.assertIn("no grand total", issues[0])
+            # The total already proves completeness. The county sometimes omits the last page.
+            *_, issues = self.parse([*pages[0], total], *pages[1:])
+            self.assertEqual(issues, [])
+
     @unittest.skipUnless(REPORT.is_file(), "public test report not present; see ARCHIVE.md")
     def test_headerless_continuation_preserves_all_dispatches(self):
         path = REPORT

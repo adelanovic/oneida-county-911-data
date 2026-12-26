@@ -19,6 +19,9 @@ READMES = {"README.md", "output/README.md"}
 FILES = {*READMES, MANIFEST, MAP}
 VERSION = "version.json"
 LEDGER = "sources/recovery.json"
+# Tracked files that shape the published pages. Rebuilt data in geo/ is left out.
+CODE = ("build_dataset.py", "geo/*.py", "geo/*.html", "geo/*.js", "geo/reference/*", "geo/vendor/*",
+        "sources/weather_events.json")
 SCHEMA = set("dateReportFormats weatherEvents types years yearDays agencyTypes locations "
              "dates agencies streets sources reportedCoordinates reportedCities agencyKind "
              "network population records cities cityInfo total basemap".split())
@@ -79,7 +82,11 @@ def check_update(root, folder, mode, segment):
         if prose(old) != prose(new):
             raise ValueError("Unexpected wording change: " + name)
     old, new = map(dispatches, pair("README.md"))
-    if new != json.loads(regular(folder, MAP).read_bytes())["total"] or (mode == "append" and new <= old):
+    # A reviewed -vN report replaces rows, so only then may the total stay the same or fall.
+    added = csv.DictReader(after[len(before):].decode("utf8").splitlines(), fieldnames=intake.META)
+    revised = any(intake.version(row["file"])[1] > 1 for row in added)
+    if (new != json.loads(regular(folder, MAP).read_bytes())["total"]
+            or (mode == "append" and new <= old and not revised)):
         raise ValueError("Dispatch total does not match the update")
     for name in expected(root, mode) - FILES - {LEDGER}:
         if (root / name).exists():
@@ -116,10 +123,13 @@ def transfer(root, folder, mode, pack, segment=""):
 
 
 def version(root):
-    """Identify published data so a later run can detect an unfinished deployment."""
+    """Identify published data and page code so a later run can detect an unfinished deployment."""
     with (root / MANIFEST).open(encoding="utf8", newline="") as stream:
         rows = list(csv.DictReader(stream))
-    return {"manifest": hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()}
+    files = {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in
+             sorted(p.relative_to(root).as_posix() for pattern in CODE for p in root.glob(pattern))}
+    return {"manifest": hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest(),
+            "code": hashlib.sha256(json.dumps(files).encode()).hexdigest()}
 
 
 def check_pages(docs):
@@ -134,7 +144,8 @@ def check_pages(docs):
             continue
         if name == VERSION:
             stamp = json.loads(path.read_bytes())
-            if set(stamp) != {"manifest"} or not re.fullmatch(r"[a-f0-9]{64}", stamp["manifest"]):
+            if (set(stamp) != {"manifest", "code"}
+                    or not all(re.fullmatch(r"[a-f0-9]{64}", str(value)) for value in stamp.values())):
                 raise ValueError("Invalid version file")
             continue
         match = re.fullmatch(r"assets/(?:metadata\.json|records-[0-9]{4}\.bin)-([a-f0-9]{16})\.gz", name)
