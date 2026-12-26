@@ -15,26 +15,30 @@ Do not add required reviewers or a wait timer to `oneida-archive`. Scheduled run
 | build | yes, until the new rows are encrypted | no | no |
 | assemble | no | no | `main` and the offline release |
 | publish | no | no | Pages |
+| review | no | no | no |
 
 `prepare` authenticates the archive, then shares the list of covered dates and a public key made for that run. `collect` encrypts new rows with it. Only `build` can open them. Artifacts in a public repository can be downloaded by others, so new rows are never uploaded in readable form.
 
-`build` accepts a report only if its fields, path and count are valid, its date is new and not in the future, and its volume is plausible. It encrypts the new rows, decrypts the whole archive again and compares every byte before rebuilding the map. `assemble` checks the result against `main` and reads back the pushed file and the offline map.
+`build` accepts a report only if its fields, path and count are valid, its date is new and not in the future, and its volume is plausible. An implausible volume or repeated date sets that report aside and the others continue. A malformed transfer stops everything. It encrypts the new rows, decrypts the whole archive again and compares every byte before rebuilding the map. `assemble` checks the result against `main` and reads back the pushed file and the offline map.
 
 ## When a run fails
 
-Nothing is published if a check fails. Read the last lines of the failed job first.
+A `Set aside` warning means that report was left out and the valid ones were published. The `review` job then fails the run so the warning is noticed. Any other failed check publishes nothing. Read the last lines of the failed job first.
 
 | Message | What to do |
 | --- | --- |
-| `Review <date>: ... typical` or `... hours` | Open the county PDF. If the report is complete, run the same mode with that date in **reviewed_dates**. If it is partial, wait for a corrected report. |
-| `Review overlapping ...` or `Published report changed` | The county replaced a report or repeated a date. This needs a manual review. `reviewed_dates` does not bypass it. |
+| `Review <date>: ... typical` or `... hours` | Open the county PDF. If the report is complete, start a new run of the same mode with that date in **reviewed_dates**. Rerunning the failed job only repeats the result. If it is partial, wait for a corrected report. |
+| `Review overlapping ...` or `Published report changed` | The county replaced a report or repeated a date. This needs a manual review. `reviewed_dates` does not bypass it. Daily runs stay red until the report leaves the county listing. |
+| `... this revision replaces a published report` | The county posted a `-vN` file. Compare it with the published PDF. If it is complete, start a new run with that date in **reviewed_dates**. Its rows then replace the older version. |
+| `Unexpected report link` | A PDF link did not match the known address pattern and was not downloaded. Check the county page. |
+| `Review required: ... issues` | The PDF did not parse completely, or it prints no grand total and its last page is missing. Open the PDF. |
 | `main changed ...` | Something else was pushed during the run. Start a new run with mode **redeploy**. |
 | `The workflow changed ...` | Start a new run instead of rerunning the old one. |
 | `Offline map was not replaced`, or the Pages deployment failed | Choose **Re-run failed jobs** within a day. The commit made by the first attempt is recognized and reused. After a day, use **redeploy**. |
 | `<file> was altered or uses a different key` | Follow the next section. Do not start another update. |
 | `Snapshot does not match published manifest` | The manifest and archive were changed separately. Restore both from the same commit. |
 
-A daily or recovery run also compares the public site with the committed manifest. If an earlier run saved data but did not finish publishing, the next one rebuilds and publishes it without waiting for a new report. The first run after this check was introduced republishes once.
+A daily or recovery run also compares the public site with the committed manifest and page code. If an earlier run saved data but did not finish publishing, the next one rebuilds and publishes it without waiting for a new report. The first run after this check was introduced republishes once.
 
 ## Test a restore
 

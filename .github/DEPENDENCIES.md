@@ -22,4 +22,4 @@ Review the version changes, commit the lock to the same branch and let the check
 
 After changing the Neo4j digest, run `python -I -B geo/build_network.py` and `node tests/network.cjs geo/map_data.json`. The second command compares every link with an independent calculation. The container runs without root, capabilities or a writable image, so a new version may need an extra temporary folder in `docker_run`.
 
-After changing Leaflet or any page script, rebuild the pages. The content policy hashes are calculated during the build. `node tests/security.cjs` checks them without private data; `node tests/ui.cjs` checks them in a browser.
+After changing Leaflet or any page script, rebuild the pages. The content policy hashes are calculated during the build. `node tests/security.cjs` checks them without private data; the Actions **verify** mode checks them in a browser.
