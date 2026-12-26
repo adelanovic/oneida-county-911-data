@@ -129,19 +129,24 @@ function networkCanvas(plot, controls) {
   });
   plot.addEventListener("wheel", e => {
     if (!layer || e.ctrlKey || e.metaKey) return;
-    if (maxZoom>3 && !document.fullscreenElement && !plot.contains(document.activeElement)) return;
+    if (!document.fullscreenElement && !plot.contains(document.activeElement)) return;
     e.preventDefault();
     const rect = plot.getBoundingClientRect();
     scale(Math.exp(-limit(e.deltaY*(e.deltaMode ? 16 : 1),-200,200)*.002),e.clientX-rect.left,e.clientY-rect.top);
   }, {passive:false});
+  // One finger scrolls the page (touch-action: pan-y). Two fingers move and zoom the graph.
+  for (const event of ["touchstart","touchmove"]) plot.addEventListener(event, e => {
+    if (layer && e.touches.length>1 && e.cancelable) e.preventDefault();
+  }, {passive:false});
   // Separate hit testing avoids overlapping transparent buttons in dense clusters.
   let nearby;
   plot.addEventListener("pointerdown", e => {
-    if (e.target.closest(".net-zone")) { moved=false; nearby=null; return; }
+    const zone = e.target.closest(".net-zone");
+    if (zone && e.pointerType==="mouse") { moved=false; nearby=null; return; }
     if (!layer || e.button !== 0 || pointers.size >= 2) return;
     const target = e.target.closest(".net-node,.net-edge");
     nearby = null;
-    if (!target && maxZoom>3 && !e.target.closest("[data-link]")) {
+    if (!target && !zone && maxZoom>3 && !e.target.closest("[data-link]")) {
       let nearest = e.pointerType==="touch" ? 18 : 12;
       for (const n of nodes) {
         const r = n.el.getBoundingClientRect();
@@ -150,9 +155,10 @@ function networkCanvas(plot, controls) {
       }
       plot.focus({preventScroll:true});
     }
-    (target || plot).setPointerCapture(e.pointerId);
+    // A captured heading would lose its click. Touches stay with their target anyway.
+    if (!zone) (target || plot).setPointerCapture(e.pointerId);
     moved = pointers.size > 0;
-    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,node:nearby || nodes.find(n => n.el===target)});
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,mouse:e.pointerType==="mouse",node:nearby || nodes.find(n => n.el===target)});
   });
   plot.addEventListener("pointermove", e => {
     const point = pointers.get(e.pointerId);
@@ -160,6 +166,7 @@ function networkCanvas(plot, controls) {
     const dx = e.clientX-point.x, dy = e.clientY-point.y;
     if (!moved && Math.hypot(dx,dy)<5) return;
     moved = true;
+    if (pointers.size<2 && !point.node && !point.mouse && !document.fullscreenElement) return;
     plot.classList.add("dragging");
     if (pointers.size === 2) {
       const other = [...pointers.values()].find(p => p!==point);

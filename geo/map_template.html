@@ -242,9 +242,10 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 #coverage-section { gap: 6px; }
 .cal-wrap { display: grid; gap: 10px; min-width: 0; width: 100%; }
 .cal-year { display: grid; gap: 4px; }
+#cal-all { justify-self: start; min-height: 44px; }
 .cal-year h3 { margin: 0; font: 600 .9rem/1.2 var(--f-body); display: flex; gap: 8px; align-items: baseline; }
 .cal-year h3 small { font-weight: 400; color: var(--muted); font-size: .78rem; }
-.cal { display: grid; grid-template-columns: 1.9rem repeat(53, minmax(0, 1fr)); grid-template-rows: auto repeat(7, auto); gap: 1px; }
+.cal { display: grid; grid-template-columns: 1.9rem repeat(var(--weeks), minmax(0, 1fr)); grid-template-rows: auto repeat(7, auto); gap: 1px; }
 .cal .mlab { font-size: .68rem; color: var(--muted); grid-column: var(--col); grid-row: 1; white-space: nowrap; }
 .cal .wlab { font-size: .66rem; line-height: 1; color: var(--muted); grid-column: 1; height: 0; align-self: center;
   display: flex; align-items: center; overflow: visible; }
@@ -328,7 +329,7 @@ select.active { border-color: var(--dot); box-shadow: inset 0 0 0 1px var(--dot)
 #net-controls output { min-width:4em; text-align:center; font-variant-numeric:tabular-nums; font-size:.84rem; }
 #net-controls .btn { min-width:40px; height:40px; justify-content:center; padding:0 10px; }
 #net-controls .btn:disabled { opacity:.45; cursor:default; }
-#net-plot { container-type:inline-size; cursor:grab; user-select:none; touch-action:none; overflow:clip; }
+#net-plot { container-type:inline-size; cursor:grab; user-select:none; touch-action:pan-y; overflow:clip; }
 .net-layer { position:absolute; inset:0; transform-origin:0 0; }
 .net-edge { position:absolute; z-index:2; transform:translate(-50%,-50%); border:1px solid var(--line); border-radius:14px; padding:3px 7px; color:var(--trend-avg); background:var(--panel); font:600 .78rem/1.25 var(--f-body); font-variant-numeric:tabular-nums; cursor:pointer; box-shadow:0 1px 3px #0001; }
 .net-edge:hover,.net-edge:focus-visible { border-color:var(--dot); color:var(--dot); z-index:3; }
@@ -381,7 +382,7 @@ button.net-node:hover span,button.net-node:focus-visible span { text-decoration:
 #net-expand { margin-left:0; }
 #net-guide { max-width:none; }
 #net-stage:fullscreen { display:flex; flex-direction:column; background:var(--panel); padding:16px; overflow:auto; }
-#net-stage:fullscreen #net-plot { flex:1; min-height:200px; }
+#net-stage:fullscreen #net-plot { flex:1; min-height:200px; touch-action:none; }
 #network-section.all-links .net-layout { grid-template-columns:minmax(0,1fr); }
 #network-section.all-links #net-plot { height:clamp(570px,76vh,980px); }
 #network-section.all-links #net-controls strong { display:none; }
@@ -445,7 +446,6 @@ button.net-node:hover span,button.net-node:focus-visible span { text-decoration:
 @media(max-width:760px) {
   #net-group-control { flex-basis:100%; min-height:34px; }
   #network-section.all-links #net-plot:has(.grouped) { min-height:850px; }
-  #net-plot:has(.grouped):not(:focus-within) { touch-action:pan-y; }
 }
 #network-section.all-links #net-stage:fullscreen #net-plot:has(.grouped) { min-height:320px; }
 /* ---- daily trend, stand-outs, call mix */
@@ -563,9 +563,9 @@ button.net-node:hover span,button.net-node:focus-visible span { text-decoration:
 
 
 /* ---- responders, urgency, per-capita, compare */
-:root { --cmp-a: #0963bf; --cmp-b: #eb6834; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cmp-a: #3987e5; --cmp-b: #d95926; } }
-:root[data-theme="dark"] { --cmp-a: #3987e5; --cmp-b: #d95926; }
+:root { --cmp-a: #0963bf; --cmp-b: #eb6834; --cmp-a-text: #0963bf; --cmp-b-text: #b04312; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cmp-a: #3987e5; --cmp-b: #d95926; --cmp-a-text: #6da7ec; --cmp-b-text: #f08a5d; } }
+:root[data-theme="dark"] { --cmp-a: #3987e5; --cmp-b: #d95926; --cmp-a-text: #6da7ec; --cmp-b-text: #f08a5d; }
 .kpis { display: flex; flex-wrap: wrap; gap: 10px 28px; }
 .kpi { display: grid; gap: 2px; }
 .kpi b { font: 600 1.5rem/1 var(--f-display); font-variant-numeric: tabular-nums; }
@@ -580,6 +580,8 @@ button.net-node:hover span,button.net-node:focus-visible span { text-decoration:
 #out-list .nm small { display: block; margin-left: 0; }
 #out-list .coverage-warning { color: var(--ink); font-weight: 600; }
 .rank-row .v small { display: block; font-weight: 400; color: var(--muted); font-size: .72rem; white-space: normal; max-width: 9rem; }
+/* Muted text falls under 4.5:1 on the highlighted background. */
+:is(.rank-row, .row, .net-row, .search li):is(.on, :hover, :focus-visible, [aria-selected="true"]) :is(small, .note-sm) { color: var(--ink-2); }
 .rank-row .bar { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: var(--dot-soft); position: relative; overflow: visible; }
 .rank-row .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--q4); }
 .rank-row .bar .avgmark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); opacity: .55; }
@@ -600,6 +602,7 @@ button.net-node:hover span,button.net-node:focus-visible span { text-decoration:
 .cmp-table th, .cmp-table td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); }
 .cmp-table th:first-child, .cmp-table td:first-child { text-align: left; color: var(--ink-2); font-weight: 400; }
 .cmp-table thead th { font-weight: 600; color: var(--ink); }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cmp-chart svg { display: block; width: 100%; height: 170px; overflow: visible; }
 .cmp-chart text { font: 11px var(--f-body); fill: var(--muted); }
 .cmp-chart .grid { stroke: var(--line); }
@@ -1015,7 +1018,8 @@ header { justify-content:space-between; }
         <label class="field">Explore a relationship with<select id="net-target"></select></label>
         <label class="field">Minimum shared incidents per link<select id="net-min"><option>1</option><option>5</option><option>10</option><option>25</option><option>50</option><option>100</option></select></label>
       </div>
-      <div id="net-path" aria-live="polite" hidden></div>
+      <p id="net-status" class="sr-only" role="status"></p>
+      <div id="net-path" hidden></div>
       <div id="net-modes" role="group" aria-label="Connection view">
         <button class="btn" id="net-local" aria-pressed="true">Top six</button>
         <button class="btn" id="net-full" aria-pressed="false">Full network</button>
@@ -1038,7 +1042,7 @@ header { justify-content:space-between; }
           <p id="net-community" class="note-sm" hidden></p>
           <div id="net-plot" tabindex="0" aria-describedby="net-guide" role="group" aria-label="Up to six strongest agency connections"></div>
           <div class="net-key"><span style="--kind:var(--c1)">Police</span><span style="--kind:var(--c3)">Fire</span><span style="--kind:var(--c2)">EMS</span><span style="--kind:var(--muted)">Other</span></div>
-          <p id="net-guide" class="note-sm">Drag a circle to move it or the background to pan. Select an agency to refocus, or a line’s count to inspect the pair. Scroll or pinch to zoom.</p>
+          <p id="net-guide" class="note-sm">Drag a circle to move it or the background to pan. Select an agency to refocus, or a line’s count to inspect the pair. Click the graph before scrolling to zoom. On touchscreens, use two fingers to pan or zoom.</p>
         </div>
         <div class="net-side">
           <h2 id="net-title"></h2>
@@ -1098,7 +1102,7 @@ header { justify-content:space-between; }
       <div class="chart-head"><h2>Surge review</h2><p>Review recorded dispatch workload in 15-minute intervals, not unit availability, response performance or confirmed weather impacts. References are covered dates with the same report format on the same weekday, in the same calendar year and within six weeks before or after the review date. The selected date and all annotated weather dates are excluded. At least four reference dates are required for a mean; fewer than eight are flagged as a small reference sample. Matching reference dates with zero selected dispatches remain in the denominator. Missing reports are never treated as zero. References may contain other unusual events and are not a causal estimate or statistical significance test. Place, responder and call-type filters apply equally to both sides. The review uses its own date and full-day timeline, replacing page year, exact date, month, weekday and hour filters. Reported town assignments are used without estimated street coordinates. Matching unmapped dispatches and destinations hidden from the map remain included. Call-type change is observed count minus reference mean, not dispatches proven caused by an event. Counts are agency dispatches; multiple agencies may attend one emergency. No durations or simultaneous busy-unit counts can be inferred. Explore and Replay replace the page's time filters with the review date; Replay starts paused at the selected interval.</p></div>
       <div class="surge-controls"><div class="surge-day"><label for="surge-date">Review date</label><select id="surge-date" aria-label="Surge review date"></select></div><label>Detail window<select id="surge-scope"><option value="interval">Selected 15 minutes</option><option value="cumulative">Day through selected interval</option><option value="day">Whole day</option></select></label></div>
       <div class="surge-context" id="surge-context"></div>
-      <div class="insight" id="surge-report-warning" hidden>From July 15, 2025: traffic stops and premise checks omitted; minute-level timestamps.</div>
+      <div class="insight" id="surge-report-warning" hidden>Reports from July 15, 2025 use minute-level timestamps. <span data-change-note></span></div>
       <div class="insight">Uses place, responder and call-type filters; time filters are separate.</div>
       <div class="surge-kpis" id="surge-kpis"></div>
       <div class="insight" id="surge-reference"></div>
@@ -1125,6 +1129,7 @@ header { justify-content:space-between; }
         <h2>Report coverage</h2>
         <p>Each cell is a day; darker means more matching dispatches. Outlined dates have no records in this dataset. Select a day or use the date picker.</p>
       </div>
+      <button type="button" class="btn" id="cal-all" aria-controls="cal" hidden></button>
       <div class="scroll-x"><div class="cal-wrap" id="cal"></div></div>
       <div class="ramp" id="cal-ramp"></div>
       <div class="chart-picker"><label for="report-date">Filter by report date</label><select id="report-date" aria-label="Filter by report date"></select></div>
@@ -1153,7 +1158,7 @@ header { justify-content:space-between; }
       <div class="insight" id="trend-insight"></div>
       <div class="legend-line"><span><i class="raw"></i>Daily dispatches</span><span id="avg-key"><i></i>7-day average</span><span id="spike-key">○ Unusual spikes</span><span id="trend-gap-key"><i class="gap-key"></i>Missing reports</span></div>
       <div class="trend-box" id="trend"></div>
-      <p class="note-sm" data-report-warning>Reports from July 15, 2025 omit traffic stops and premise checks.</p>
+      <p class="note-sm" data-report-warning><span data-change-note></span> <span data-change-selection></span></p>
     </div>
     <!-- Seasons temporarily disabled; retain markup for later.
     <div class="chart card wide" id="seasons-section">
@@ -1234,7 +1239,7 @@ header { justify-content:space-between; }
       <label id="cmp-period-label" hidden><input type="checkbox" id="cmp-common"> Use only calendar dates with reports in both years</label>
       <p class="note-sm" id="cmp-scope" aria-live="polite"></p>
       <p class="note-sm" id="cmp-status" aria-live="polite"></p>
-      <p class="note-sm" data-chart-help>Medical share counts all dispatches categorized as medical. Delta/Echo shares use only medical dispatches with a priority code; the table separately counts medical dispatches without one. The hourly profile ignores the hour filter to preserve the full day. Hover, tap or use arrow keys to inspect hours; the expanded table lists every hour's counts and rates. The newer reports (from July 15, 2025) omit traffic stops and premise checks and use partly different call-type names, so differences can reflect reporting changes rather than changes in demand.</p>
+      <p class="note-sm" data-chart-help>Medical share counts all dispatches categorized as medical. Delta/Echo shares use only medical dispatches with a priority code; the table separately counts medical dispatches without one. The hourly profile ignores the hour filter to preserve the full day. Hover, tap or use arrow keys to inspect hours; the expanded table lists every hour's counts and rates. <span data-change-note></span> Other call-type names partly differ too, so differences can reflect reporting changes rather than changes in demand.</p>
       <div id="cmp-out" style="display:grid;gap:14px"></div>
     </div>
     <div class="chart card" id="police-section">
@@ -1248,8 +1253,8 @@ header { justify-content:space-between; }
         <div class="scroll-x"><div class="pshare" id="pol-hour"></div><div class="pshare-ax" id="pol-ax"></div></div></div>
       <div class="insight" id="pol-insight"></div>
       <label class="chart-picker">Filter by hour <select data-hour-picker aria-label="Filter police summary by hour"></select></label>
-      <p class="note-sm" data-report-warning>Reports from July 15, 2025 omit traffic stops and premise checks.</p>
-      <p class="note-sm">The newer reports (from July 15, 2025) omit traffic stops and premise checks, reducing the observed officer-initiated share. Category and call-type filters are ignored here; selecting a department clears them. The department list ignores the individual-agency filter and shows up to 12 departments with at least 20 matching dispatches, plus the selected department. Hourly comparisons ignore the hour filter and require 20 dispatches per hour; the summary applies the hour filter.</p>
+      <p class="note-sm" data-report-warning><span data-change-note></span> <span data-change-selection></span></p>
+      <p class="note-sm"><span data-change-note></span> Several of them are officer-initiated, which lowers the observed officer-initiated share. Category and call-type filters are ignored here; selecting a department clears them. The department list ignores the individual-agency filter and shows up to 12 departments with at least 20 matching dispatches, plus the selected department. Hourly comparisons ignore the hour filter and require 20 dispatches per hour; the summary applies the hour filter.</p>
     </div>
     <div class="chart card" id="outside-section">
       <div class="chart-head">
@@ -1270,7 +1275,7 @@ header { justify-content:space-between; }
         <div><h3>Source</h3><p>Daily and combined PDF reports supplied by Oneida County or published at <a href="https://oneidacountyny.gov/" target="_blank" rel="noopener">oneidacountyny.gov</a>. Each row in a report is one agency dispatched to a call: time, agency, call type, street and town.</p></div>
         <div><h3>Coverage has gaps</h3><p id="about-coverage"></p></div>
         <div><h3>Dispatches, not emergencies</h3><p>When fire, an ambulance and police all go to one emergency, the report lists three rows, and this page counts three dispatches. Counts here measure workload by agency, not the number of distinct incidents.</p></div>
-        <div><h3>Two report formats</h3><p>The older dispatch system covers January 2024 through the morning of July 15, 2025 and gives times to the second. Reports from the newer system start that day, give times to the minute, group rows by agency, and use some different call-type names (harmonized here). They omit proactive police activity such as traffic stops and premise checks. The 2025 series crosses this reporting change: complete calendar coverage does not make the two periods directly comparable. Monthly PDFs are assigned to each dispatch's recorded date.</p></div>
+        <div><h3>Two report formats</h3><p>The older dispatch system covers January 2024 through the morning of July 15, 2025 and gives times to the second. Reports from the newer system start that day, give times to the minute, group rows by agency, and use some different call-type names (harmonized here). <span data-change-note></span> <span data-change-list></span> The 2025 series crosses this reporting change: complete calendar coverage does not make the two periods directly comparable. Monthly PDFs are assigned to each dispatch's recorded date.</p></div>
         <div><h3>Call types are what dispatch heard</h3><p>A call type is the dispatcher's category when the call came in, not a confirmed outcome. Medical dispatches use Medical Priority Dispatch codes (for example 17B01 = Fall); this page groups them by complaint. The reports have no arrival or clear times, so response times cannot be measured.</p></div>
         <div><h3>How locations were placed</h3><p id="about-location"></p></div>
         <div><h3>Mutual aid</h3><p>A few dispatches went to towns in Herkimer, Oswego, Madison and Lewis counties. They count in the totals but are hidden from the map unless you turn them on or pick that county.</p></div>
@@ -1306,7 +1311,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
   const D = await window.loadOneidaData();
   window.oneidaData = D;
   const weatherByDate = new Map((D.weatherEvents || []).flatMap(event => event.dates.map(date => [date, event])));
-  const LABEL = {
+  const LABEL = { __proto__: null,
     UNCATEGORIZED: "Uncategorized", MEDICAL: "Medical", TRAFFIC: "Traffic", WELFARE_ASSIST: "Welfare & assist", DOMESTIC_DISPUTE: "Domestic & dispute",
     ADMIN_PROACTIVE: "Admin & proactive", PROPERTY_CRIME: "Property crime", PUBLIC_ORDER: "Public order", ALARM: "Alarm",
     FIRE_HAZARD: "Fire & hazard", MENTAL_HEALTH: "Mental health", CALL_ISSUE: "Abandoned / unknown", ANIMAL: "Animal",
@@ -1354,12 +1359,12 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
 
   const typeCat = D.types.map(t => t[1]);
   const cats = [...new Set(typeCat)];
-  const categoryLabel = key => Object.hasOwn(LABEL,key) ? LABEL[key] : titleCase(key.replaceAll("_"," "));
+  const categoryLabel = key => LABEL[key] || titleCase(key.replaceAll("_"," "));
 
   // Reported city codes roll up to town (or city) -> village; Rome Inside/Outside are districts of Rome.
-  const info = c => D.cityInfo[c] || ["", "", ""];
+  const info = c => Object.hasOwn(D.cityInfo, c) ? D.cityInfo[c] : ["", "", ""];
   const isOutside = D.cities.map(c => { const k = info(c)[2]; return k !== "" && k !== "ONEIDA"; });
-  const placeCities = {};
+  const placeCities = { __proto__: null };   // keys also arrive from links
   const addTo = (key, i) => (placeCities[key] = placeCities[key] || []).push(i);
   D.cities.forEach((c, i) => {
     const [town, village, county] = info(c);
@@ -1669,12 +1674,14 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     return names.length === 1 && locs.every(l => l[7] === names[0]) ? names[0] : "Shared map point";
   }
   function pointPlaces(li) { return [...new Set(pointGroup(li).members.map(([i]) => placeLabel(D.locations[i][3])))].join(" / "); }
+  // Null, or 0 in older data, means the placement has no estimate, not that it is exact.
+  const modeledError = loc => loc[5] > 0 ? loc[5] : null;
   function locationNote(li) {
     return locationPlacementNote(li) + " " + locationModelNote(li);
   }
   function locationModelNote(li) {
-    const [, , , , precision, error] = D.locations[li];
-    if (["street", "street_nearby", "municipality"].includes(precision) && Number.isFinite(error)) {
+    const precision = D.locations[li][4], error = modeledError(D.locations[li]);
+    if (["street", "street_nearby", "municipality"].includes(precision) && error) {
       const assumption = precision === "municipality"
         ? "Assumes locations are uniformly spread across the municipality"
         : "Based on the assumed distribution of locations along the matched street";
@@ -1700,7 +1707,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     if (prec === "municipality") return "Unmatched street; approximate municipality point, not an incident site";
     if (prec === "landmark") return `Approximate landmark location: ${matched}; incident accuracy unknown`;
     if (prec === "intersection") return "Matched road intersection; incident location not independently verified";
-    if (prec === "coordinates") return "Coordinates printed in the source report";
+    if (prec === "coordinates") return "Coordinates printed in the source report, published to about 100 m";
     if (prec === "street_nearby") return "Municipality unknown; tentative street estimate";
     const match = method !== "exact" && matched ? ` matched to ${matched};` : "";
     return `Street estimate;${match} not a verified incident site`;
@@ -1709,7 +1716,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     const g = pointGroup(li);
     const types = pointCallTypes(li), top = types.slice(0, 6), other = types.slice(6).reduce((n,[,c])=>n+c,0);
     const summary = `<section class="point-calltypes"><h3>Dispatch types at this point</h3><ul>${top.map(([t,c])=>`<li data-count="${c}">${esc(D.types[t][0])}: ${fmt(c)}</li>`).join("")}${other ? `<li data-count="${other}">Other dispatch types: ${fmt(other)}</li>` : ""}</ul></section>`;
-    return `<div class="point-details"><p>${fmt(g.n)} dispatches at this map point. Reported locations are preserved below; this is not a count of unique emergencies.</p>${summary}<h3>Reported locations</h3><ol>` +
+    return `<div class="point-details"><p>${fmt(g.n)} dispatches at this map point. Reported locations are listed below; this is not a count of unique emergencies.</p>${summary}<h3>Reported locations</h3><ol>` +
       g.members.map(([i, n]) => { const l = D.locations[i]; return `<li><b>${esc(l[2] || "No street given")}: ${fmt(n)}</b><br>${esc(placeLabel(l[3]))}<br><small>${esc(locationPlacementNote(i))}</small><br><small class="location-uncertainty">${esc(locationModelNote(i))}</small></li>`; }).join("") + "</ol></div>";
   }
   function pointCallTypes(li) {
@@ -1763,13 +1770,14 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
   const heatCells = [...heat.querySelectorAll(".cell")], hbars = [...heat.querySelectorAll(".hbar")];
   const dlabs = [...heat.querySelectorAll(".dlab")], dbars = [...heat.querySelectorAll(".dbar")];
 
-  const calDays = [];   // {el, d (date index or -1), iso, year index}
+  const calDays = [], calYears = [];   // days: {el, d (date index or -1), iso, year index}
   D.years.forEach((Y, yi) => {
     const box = document.createElement("div"); box.className = "cal-year";
     box.innerHTML = `<h3>${Y} <small>${D.yearDays[yi]} report days</small></h3>`;
     const grid = document.createElement("div"); grid.className = "cal";
     const jan1 = Date.UTC(Y, 0, 1), off = (new Date(jan1).getUTCDay() + 6) % 7;
     const jul1 = Date.UTC(Y, 6, 1), julOffset = (new Date(jul1).getUTCDay() + 6) % 7;
+    grid.style.setProperty("--weeks", Math.ceil(((Date.UTC(Y + 1, 0, 1) - jan1) / 864e5 + off) / 7));
     grid.style.setProperty("--compact-weeks", Math.max(Math.ceil(((jul1 - jan1) / 864e5 + off) / 7), Math.ceil(((Date.UTC(Y + 1, 0, 1) - jul1) / 864e5 + julOffset) / 7)));
     ["Mon", "", "Wed", "", "Fri", "", ""].forEach((t, r) => {
       const w = document.createElement("div"); w.className = "wlab"; w.style.gridRow = r + 2; w.textContent = t; grid.append(w);
@@ -1792,11 +1800,31 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
       el.style.setProperty("--compact-col", 2 + Math.floor((halfDay + halfOffset) / 7));
       el.style.setProperty("--compact-row", (secondHalf ? 11 : 2) + (halfDay + halfOffset) % 7);
       const d = dateIdx.has(iso) ? dateIdx.get(iso) : -1;
-      if (d >= 0) { el.classList.add("has"); el.dataset.k = `date:${d}`; el.tabIndex = calDays.some(v => v.d >= 0) ? -1 : 0; el.setAttribute("role", "button"); } else { el.classList.add("none"); el.dataset.iso = iso; }
+      if (d >= 0) { el.classList.add("has"); el.dataset.k = `date:${d}`; el.tabIndex = -1; el.setAttribute("role", "button"); } else { el.classList.add("none"); el.dataset.iso = iso; }
       grid.append(el); calDays.push({ el, d, iso, yi });
     }
-    box.append(grid); cal.append(box);
+    box.append(grid); cal.append(box); calYears.push(box);
   });
+  // Three years fit a screen. From the fourth on, only the latest two show, so the card keeps its height as years are added.
+  const calYearsShown = D.years.length > 3 ? 2 : 3;
+  let calExpanded = false;
+  const calAll = $("cal-all");
+  calAll.onclick = () => { calExpanded = !calExpanded; syncCalendarYears(); };
+  function syncCalendarYears() {
+    const picked = st.date >= 0 ? dateYear[st.date] : st.year;
+    let first = D.years.length - calYearsShown;
+    if (picked >= 0 && picked < first) first++;
+    calYears.forEach((box, yi) => box.hidden = !calExpanded && yi < first && yi !== picked);
+    calAll.hidden = D.years.length <= calYearsShown;
+    calAll.textContent = calExpanded ? "Show fewer years" : `Show all ${D.years.length} years`;
+    calAll.setAttribute("aria-expanded", calExpanded);
+    // Tab must land on a visible day.
+    const days = calDays.filter(v => v.d >= 0 && !calYears[v.yi].hidden);
+    if (!days.some(v => v.el.tabIndex === 0)) {
+      cal.querySelectorAll('.day[tabindex="0"]').forEach(el => el.tabIndex = -1);
+      if (days.length) days[0].el.tabIndex = 0;
+    }
+  }
 
   let heatVals = null, calN = null, dowDays = null;
   function showTip(e, html) {
@@ -1841,7 +1869,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
       const cell = e.target.closest(".cell, .day.has");
       if (!cell || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
       const calendar = cell.classList.contains("day");
-      const cells = [...box.querySelectorAll(calendar ? ".day" : ".cell")];
+      const cells = [...box.querySelectorAll(calendar ? ".cal-year:not([hidden]) .day" : ".cell")];
       const steps = calendar ? { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 } : { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -24, ArrowDown: 24 };
       let i = e.key === "Home" ? 0 : e.key === "End" ? cells.length - 1 : cells.indexOf(cell) + steps[e.key];
       const direction = e.key === "End" || (steps[e.key] || 1) < 0 ? -1 : 1;
@@ -1858,7 +1886,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
       `<span>${hi} ${unit}</span>` + (withNoData ? `<span style="margin-left:12px;display:inline-flex;gap:6px;align-items:center"><i class="nodata"></i>no report</span>` : "");
   }
 
-  function renderPatterns(heatN, dateN) {
+  function renderHeat(heatN) {
     // Report days per weekday that pass the year and date filters (the denominator for "per day").
     dowDays = new Array(7).fill(0);
     let days = 0;
@@ -1895,7 +1923,10 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
       `<span>Busiest hour of the week: <b>${slot(hi)}</b>, ${fmt1(rateOf(hi))} per day.</span>` +
       `<span>Quietest: <b>${slot(lo)}</b>, ${fmt1(rateOf(lo))} per day.</span>` +
       `<span>Across all days the peak hour is <b>${hourLabel(peakHour)}</b>; ${fmt1(hour.reduce((a, b) => a + b, 0) / days)} dispatches per report day in total.</span>`;
+  }
 
+  function renderCalendar(dateN) {
+    syncCalendarYears();
     calN = dateN;
     const nz = [...dateN].filter(v => v > 0), calMax = nz.length ? Math.max(...nz) : 1, calMin = nz.length ? Math.min(...nz) : 0;
     for (const { el, d, yi, iso } of calDays) {
@@ -1940,6 +1971,30 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
   // county-wide baseline
   const groupAll = new Float64Array(groups.length);
   for (let i = 0; i < N; i++) groupAll[typeGroup[R.t[i]]]++;
+  // ---------- the July 15, 2025 system change: call types recorded on only one side of it
+  // Only the earlier system gives seconds, so time precision tells the two apart.
+  const typeRows = [new Uint32Array(D.types.length), new Uint32Array(D.types.length)];
+  for (let i = 0; i < N; i++) typeRows[R.p[i] ? 0 : 1][R.t[i]]++;
+  const countRows = (types, system) => types.reduce((n, t) => n + typeRows[system][t], 0);
+  const bothSystems = typeRows.every(counts => counts.some(n => n));
+  const oneSided = types => !bothSystems ? 0 : !countRows(types, 1) ? -1 : !countRows(types, 0) ? 1 : 0;   // -1: earlier only, 1: newer only
+  const groupSide = groupTypes.map(oneSided);
+  const retired = D.types.map((_, t) => t).filter(t => typeCat[t] !== "MEDICAL" && oneSided([t]) < 0).sort((a, b) => typeRows[0][b] - typeRows[0][a]);
+  const typeNames = types => types.map(t => groupLabel[typeGroup[t]]).join(", ");
+  const changeNote = !retired.length ? "Reporting changed on July 15, 2025." :
+    `Reports from July 15, 2025 contain none of ${fmt(retired.length)} non-medical call types found in earlier reports, such as ${typeNames(retired.slice(0, 4))}. ` +
+    "The reports do not say whether these were dropped or renamed, so lower counts after that date do not show fewer incidents.";
+  document.querySelectorAll("[data-change-note]").forEach(el => el.textContent = changeNote);
+  document.querySelector("[data-change-list]").textContent = retired.length > 4
+    ? `Others include ${typeNames(retired.slice(4, 16))}${retired.length > 16 ? ` and ${fmt(retired.length - 16)} more` : ""}.` : "";
+  // How the change affects the selected call type or category.
+  function changeForSelection() {
+    if (!bothSystems || (st.cat === "ALL" && st.type < 0 && st.group < 0)) return "";
+    const types = D.types.map((_, t) => t).filter(typeOK), side = oneSided(types);
+    const lost = types.filter(t => retired.includes(t)), before = countRows(types, 0);
+    if (st.cat !== "MEDICAL" && side && (st.type >= 0 || st.group >= 0)) return `The selected call type appears only in reports ${side < 0 ? "before" : "from"} that date.`;
+    return lost.length ? `They include ${fmt(lost.length)} call types in this selection, with ${(100 * countRows(lost, 0) / before).toFixed(0)}% of its earlier dispatches.` : "";
+  }
   const pick = { group: g => {
     st.cat = groupCat[g];
     st.group = groupTypes[g].length > 1 ? g : -1;
@@ -1974,11 +2029,15 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     $("so-sub").textContent = `Each group's share of all ${fmt(selTotal)} dispatches in ${label} versus all ${fmt(N)} in the archive.${scope}`;
     if (selTotal < 30) { box.innerHTML = `<p class="so-note">Only ${fmt(selTotal)} dispatches in this comparison. At least 30 are required.</p>`; return; }
     const newer = D.dates.some((_,d) => dateHasNewReport(d) && yearOK(d) && dateOK(d) && dowOK(d));
-    if (newer) $("so-sub").textContent += " Traffic stops and premise checks are hidden because newer reports omit them. This reporting change also affects other shares.";
+    // A period can hold a different mix of the two systems than the archive, so types from only one of them would look like real changes.
+    const period = st.year >= 0 || st.month >= 0 || st.date >= 0;
+    const hiddenGroups = period ? groups.filter((g, i) => groupSide[i] && (st.cat === "ALL" || groupCat[i] === st.cat)).length : 0;
+    if (hiddenGroups) $("so-sub").textContent += ` ${fmt(hiddenGroups)} call types found only before or only after the July 15, 2025 reporting change are hidden. The change also affects other shares.`;
+    else if (newer) $("so-sub").textContent += " The July 15, 2025 reporting change affects some shares.";
     const allTotal = N, rows = [];
     groups.forEach((g, i) => {
       if (st.cat !== "ALL" && groupCat[i] !== st.cat) return;
-      if (newer && groupTypes[i].some(t => ["TRAFFIC STOP","PREMISE CK"].includes(D.types[t][0]))) return;
+      if (period && groupSide[i]) return;
       const here = sel[i] / selTotal, cty = groupAll[i] / allTotal, expected = cty * selTotal;
       if (!cty) return;
       rows.push({ i, n: sel[i], here, cty, lift: here / cty, expected });
@@ -1990,7 +2049,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
         <span class="nm">${esc(groupLabel[r.i])}</span>
         <span class="lift ${kind}">${r.lift >= 10 ? Math.round(r.lift) : r.lift.toFixed(1)}×</span>
         <span class="meta"><span class="bars"><i class="here" style="width:${(100 * r.here / maxShare).toFixed(1)}%"></i><i class="cty" style="width:${(100 * r.cty / maxShare).toFixed(1)}%"></i></span>
-        <span>${fmt(r.n)} dispatches · ${pct(r.here)} here vs ${pct(r.cty)} across the archive</span></span></div>`;
+        <span>${fmt(r.n)} dispatches · ${pct(r.here)} here vs ${pct(r.cty)} across the archive${groupSide[r.i] ? ` · only in reports ${groupSide[r.i] < 0 ? "before" : "from"} July 15, 2025` : ""}</span></span></div>`;
     box.innerHTML =
       `<div><h3>More common here</h3><div class="so-list">${over.length ? over.map(r => row(r, "over")).join("") : `<p class="so-note">No group has at least 8 dispatches and 1.3× the archive share.</p>`}</div></div>` +
       `<div><h3>Less common</h3><div class="so-list">${under.length ? under.map(r => row(r, "under")).join("") : `<p class="so-note">No group is at or below 0.6× the archive share with at least 12 expected dispatches.</p>`}</div></div>` +
@@ -2033,9 +2092,18 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
 
   // ---------- daily trend (calendar spacing within each year; missing days break the line)
   const dayNum = D.dates.map(iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 864e5);
-  const trendCharts = new Map();
+  const trendCharts = new Map(), trendCursor = new Map();
+  const trendDays = yi => D.dates.map((iso, d) => d).filter(d => dateYear[d] === yi && yearOK(d) && monthOK(d) && dowOK(d));
+  // The explored date follows the date filter even while the chart is hidden.
+  function moveTrendCursors() {
+    D.years.forEach((year, yi) => {
+      const ids = trendDays(yi), at = ids.indexOf(st.date);
+      if (ids.length) trendCursor.set(year, at >= 0 ? at : Math.min(trendCursor.get(year) ?? 0, ids.length - 1));
+    });
+  }
+  let trendWidth = 0;
   function renderTrend(dateN) {
-    const box = $("trend"), W = Math.max(240, box.clientWidth), H = 240;
+    const box = $("trend"), W = Math.max(240, trendWidth = box.clientWidth), H = 240;
     const focusedYear = box.contains(document.activeElement) ? document.activeElement.dataset.year : null;
     const pad = { l: 44, r: 16, t: 24, b: 30 }, iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
     trendCharts.clear();
@@ -2043,7 +2111,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     let html = "";
     const visible = D.dates.map((iso, d) => d).filter(d => yearOK(d) && monthOK(d) && dowOK(d));
     D.years.forEach((year, yi) => {
-      const ids = visible.filter(d => dateYear[d] === yi); if (!ids.length) return;
+      const ids = trendDays(yi); if (!ids.length) return;
       const first = dayNum[ids[0]], last = dayNum[ids[ids.length - 1]];
       const x = j => pad.l + (last === first ? iw / 2 : (dayNum[ids[j]] - first) / (last - first) * iw);
       const vals = ids.map(d => dateN[d]);
@@ -2111,9 +2179,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
       if (selectedIndex >= 0) svg += `<circle class="sel" cx="${x(selectedIndex)}" cy="${y(vals[selectedIndex])}" r="5"/>`;
       svg += `<line class="hair" x1="0" x2="0" y1="${pad.t}" y2="${pad.t + ih}" visibility="hidden"/>`;
       svg += '<circle class="probe" r="5" visibility="hidden"/>';
-      const previousIndex = selectedIndex >= 0 ? selectedIndex : trendCursor.get(year) ?? 0;
-      const cursor = Math.min(previousIndex, ids.length - 1);
-      trendCursor.set(year, cursor);
+      const cursor = trendCursor.get(year);
       trendCharts.set(year, { ids, vals, avg, samples, x, y, gaps, W });
       const peakDate = D.dates[ids[peakIndex]];
       const peakLabel = MON[+peakDate.slice(5,7)-1] + " " + +peakDate.slice(8);
@@ -2132,7 +2198,6 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     $("avg-key").hidden = $("spike-key").hidden = singleWeekday;
     $("trend-insight").textContent = total ? `${fmt(total)} dispatches across ${fmt(visible.length)} matching report days. ${singleWeekday ? "One weekday selected. Each point shows that day alone." : "Averages use available days within three days either side."}` : visible.length ? "No matching dispatches on covered days." : "No reports for this period.";
   }
-  const trendCursor = new Map();
   function trendDescription(year, j) {
     const chart = trendCharts.get(year); if (!chart) return "";
     const event = weatherByDate.get(D.dates[chart.ids[j]]);
@@ -2188,7 +2253,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     e.preventDefault(); j = e.key === "Home" ? 0 : e.key === "End" ? chart.ids.length - 1 : j + (e.key === "ArrowLeft" ? -1 : 1); exploreTrend(svg, j);
   });
   let lastDateN = null;
-  new ResizeObserver(() => { if (lastDateN) renderTrend(lastDateN); }).observe($("trend"));
+  new ResizeObserver(() => { const width = $("trend").clientWidth; if (lastDateN && width && width !== trendWidth) renderTrend(lastDateN); }).observe($("trend"));
 
   // ---------- update everything from one pass over the records
   // Use calendar offsets so gaps never pull older reports into either week.
@@ -2247,7 +2312,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
       .map(([name,n]) => `<div><span>${esc(name)}</span><b>${fmt(n)}</b></div>`).join("") + "</div>";
     $("profile-lists").innerHTML = total ? list("Top categories",categories) + list("Top agencies",agencies) : "No matching dispatches.";
     $("profile-note").textContent = (pop ? `Cumulative rate for the selected period using ${fmt(pop)} residents (2024 estimate). ` : "") +
-      "Counts include unmapped dispatches. Missing days are excluded." + (hasNewReports(dates) ? " Newer reports omit some police activity." : "");
+      "Counts include unmapped dispatches. Missing days are excluded." + (hasNewReports(dates) ? " Newer reports lack some call types found earlier." : "");
   }
 
   function update() {
@@ -2314,7 +2379,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
       else if (!R.l[i]) { if (R.q[i]) unloc++; else failed++; }
       else { per[R.l[i] - 1]++; if (tentative(D.locations[R.l[i] - 1])) approximate++; }
     }
-    const catN = {}; let allN = 0;
+    const catN = { __proto__: null }; let allN = 0;
     typeN.forEach((n, t) => { catN[typeCat[t]] = (catN[typeCat[t]] || 0) + n; allN += n; });
     labelOptions(catSel, v => v === "ALL" ? allN : catN[v] || 0);
     labelOptions(typeSel, v => v.startsWith("group:") ? groupTypes[+v.slice(6)].reduce((n, t) => n + typeN[t], 0) : +v < 0 ? (st.cat === "ALL" ? allN : catN[st.cat] || 0) : typeN[+v]);
@@ -2398,26 +2463,27 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     $("sizes").innerHTML = steps.map(v => `<span><i style="width:${2 * r(v)}px;height:${2 * r(v)}px"></i>${fmt(v)}</span>`).join("")
       + `<span class="cap">dispatches per map point</span>`;
 
-    renderPatterns(heatN, dateN);
     let daysSel = 0;
     D.dates.forEach((iso, d) => { if (yearOK(d) && dateOK(d) && dowOK(d)) daysSel++; });
     renderWeekly(weeklyCounts);
-    renderProfile(profile, daysSel);
-    renderStandout(typeN);
-    renderMix(typeHour, daysSel);
     lastDateN = dateN;
-    renderTrend(dateN);
-    renderResponders(unitN, inc);
-    if (!$("network-section").hidden) renderNetwork();
-    renderUrgency(medHour, medCity);
     const includesNewReports = D.dates.some((iso, d) => dateHasNewReport(d) && yearOK(d) && dateOK(d) && dowOK(d));
     document.querySelectorAll("[data-report-warning]").forEach(el => el.hidden = !includesNewReports);
-    renderPerCapita(cityN);
-    renderCompare();
-    renderPolicing();
-    renderFlows();
+    document.querySelectorAll("[data-change-selection]").forEach(el => el.textContent = changeForSelection());
+    // State that links and later selections read must not wait for its panel.
+    moveTrendCursors();
+    if (st.hour >= 0) urgCursor = st.hour;
     setReplayData(replayByDate);
-    renderSurge();
+    if (surge.touched && surge.bin < 0) surge.bin = surgeData().peak;
+    drawPanel = {
+      profile: () => renderProfile(profile, daysSel), network: renderNetwork, replay: drawReplay, surge: renderSurge,
+      "time-patterns": () => renderHeat(heatN), coverage: () => renderCalendar(dateN), flows: renderFlows, trend: () => renderTrend(dateN),
+      standouts: () => renderStandout(typeN), mix: () => renderMix(typeHour, daysSel), responders: () => renderResponders(unitN, inc),
+      medical: () => renderUrgency(medHour, medCity), population: () => renderPerCapita(cityN), compare: renderCompare,
+      police: renderPolicing, outside: renderOutside
+    };
+    for (const panel of panels) panel.toggleAttribute("data-stale", Object.hasOwn(drawPanel, panelKey(panel)));
+    drawStalePanels();
     // renderStories(storyByDate); // Find the story temporarily disabled.
     // renderSeasons(); // Seasons panel temporarily disabled.
     if (focusKey && !focused.isConnected) {
@@ -2428,6 +2494,19 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     syncUrl();
   }
   let lastCurrent = [];
+
+  // Hidden panels only go stale on a filter change. showPage() is the one place that reveals them, and it draws them first.
+  const panels = Array.from($("patterns").children);
+  const panelKey = el => el.id.replace(/-section$/, "");
+  let drawPanel = {}, routed = false;
+  function drawStalePanels() {
+    if (!routed || $("patterns").hidden) return;
+    for (const panel of panels) {
+      if (panel.hidden || !panel.hasAttribute("data-stale")) continue;
+      drawPanel[panelKey(panel)]();
+      panel.removeAttribute("data-stale");
+    }
+  }
 
   // ---------- shareable links: the address bar mirrors the current view
   const DOW_KEY = DOW.map(d => d.toLowerCase());
@@ -2525,7 +2604,9 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     }
     const sk = q.get("street");
     const matches = D.locations.map((l, i) => [l, i]).filter(([l]) => `${l[2]}|${l[3]}` === sk);
-    const exact = matches.find(([l]) => `${l[0]},${l[1]}` === q.get("point"));
+    const point = q.get("point"), rounded = point?.split(",").map(v => (+v).toFixed(3) * 1).join(",");
+    // Printed coordinates were once linked with more decimals than are now published.
+    const exact = matches.find(([l]) => `${l[0]},${l[1]}` === point) || matches.find(([l]) => l[4] === "coordinates" && `${l[0]},${l[1]}` === rounded);
     if (exact) return exact[1];
     // Legacy links with ambiguous reported names must not select an arbitrary coordinate.
     return matches.length === 1 ? matches[0][1] : -1;
@@ -2565,13 +2646,13 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
       const coord = D.reportedCoordinates[i] || ["", ""];
       const seconds = R.z[i], time = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(x => String(x).padStart(2, "0")).join(":");
       rows.push([i + 1, D.dates[R.d[i]] + " " + time, R.p[i] ? "second" : "minute", DOW_LONG[dateDow[R.d[i]]], R.h[i], D.types[R.t[i]][0], typeCat[R.t[i]], D.agencies[R.u[i]], D.agencyTypes[R.a[i]], city,
-        town, village, D.streets[R.s[i]], ...coord, !!R.q[i], loc ? loc[0] : "", loc ? loc[1] : "", loc ? loc[4] : "none", loc ? loc[5] ?? "" : "", R.i[i], D.sources[R.f[i]], R.v[i], R.r[i], D.reportedCities[i] ?? city, loc ? loc[7] : "", loc ? loc[8] ?? "" : ""]);
+        town, village, D.streets[R.s[i]], ...coord, !!R.q[i], loc ? loc[0] : "", loc ? loc[1] : "", loc ? loc[4] : "none", loc ? modeledError(loc) : "", R.i[i], D.sources[R.f[i]], R.v[i], R.r[i], D.reportedCities[i] ?? city, loc ? loc[7] : "", loc ? loc[8] ?? "" : ""]);
     }
     saveCsv(fileStem() + "-dispatches.csv", rows);
   };
   $("dl-places").onclick = () => {
     const rows = [["rank", "map_point", "place", "dispatches", "latitude", "longitude", "location_precision", "modeled_expected_error_m", "reported_locations"]];
-    lastCurrent.forEach(([li, n], k) => { const l = D.locations[li], g = pointGroup(li); rows.push([k + 1, pointLabel(li), pointPlaces(li), n, l[0], l[1], g.members.length === 1 ? l[4] : "grouped", g.members.length === 1 ? l[5] ?? "" : "", JSON.stringify(g.members.map(([i, count]) => ({ street: D.locations[i][2], city: D.locations[i][3], precision: D.locations[i][4], dispatches: count })))]); });
+    lastCurrent.forEach(([li, n], k) => { const l = D.locations[li], g = pointGroup(li); rows.push([k + 1, pointLabel(li), pointPlaces(li), n, l[0], l[1], g.members.length === 1 ? l[4] : "grouped", g.members.length === 1 ? modeledError(l) : "", JSON.stringify(g.members.map(([i, count]) => ({ street: D.locations[i][2], city: D.locations[i][3], precision: D.locations[i][4], dispatches: count })))]); });
     saveCsv(fileStem() + "-places.csv", rows);
   };
 
@@ -2790,8 +2871,8 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     const period = populationPeriod(), unavailable = !period.dates.length || (pcScale === "annual" && !!period.reason);
     const perYear = pcScale === "annual" ? period.factor : 1;
     $("pc-scale").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.scale === pcScale));
-    $("pc-coverage-detail").textContent = period.dates.length ? `${fmt(period.dates.length)} covered days, ${period.dates[0]} to ${period.dates.at(-1)}${st.hour >= 0 ? `, hour ${hourLabel(st.hour)} only` : ""}. ${pcScale === "annual" ? unavailable ? period.reason + " Rates withheld; dispatch counts remain visible." : "Annual equivalent: observed dispatches scaled by calendar-year days / covered days, not a measured full-year total." : "Observed-period rates are not annual rates; longer covered periods accumulate more dispatches."} Missing report days are not treated as zero. Coverage can miss seasonal peaks.${hasNewReports(period.dates) ? " The newer reports (from July 15, 2025) omit some proactive police dispatch types; comparisons with earlier years reflect reporting differences too." : ""}` : "No covered days match the time filters.";
-    $("pc-coverage").textContent = !period.dates.length ? "No covered days match the time filters." : pcScale === "annual" && unavailable ? period.reason + " Rates withheld; dispatch counts remain visible." : `${fmt(period.dates.length)} covered days (${period.dates[0]} to ${period.dates.at(-1)}). ${pcScale === "annual" ? "Annual equivalent, not a measured full-year total." : "Observed-period rates are not annual rates."}${hasNewReports(period.dates) ? " Reports from July 15, 2025 omit some police activity." : ""}`;
+    $("pc-coverage-detail").textContent = period.dates.length ? `${fmt(period.dates.length)} covered days, ${period.dates[0]} to ${period.dates.at(-1)}${st.hour >= 0 ? `, hour ${hourLabel(st.hour)} only` : ""}. ${pcScale === "annual" ? unavailable ? period.reason + " Rates withheld; dispatch counts remain visible." : "Annual equivalent: observed dispatches scaled by calendar-year days / covered days, not a measured full-year total." : "Observed-period rates are not annual rates; longer covered periods accumulate more dispatches."} Missing report days are not treated as zero. Coverage can miss seasonal peaks.${hasNewReports(period.dates) ? " Reports from July 15, 2025 lack some call types found in earlier ones; comparisons with earlier years reflect reporting differences too." : ""}` : "No covered days match the time filters.";
+    $("pc-coverage").textContent = !period.dates.length ? "No covered days match the time filters." : pcScale === "annual" && unavailable ? period.reason + " Rates withheld; dispatch counts remain visible." : `${fmt(period.dates.length)} covered days (${period.dates[0]} to ${period.dates.at(-1)}). ${pcScale === "annual" ? "Annual equivalent, not a measured full-year total." : "Observed-period rates are not annual rates."}${hasNewReports(period.dates) ? " Reports from July 15, 2025 lack some earlier call types." : ""}`;
     let county = 0, unknown = 0;
     for (let i = 0; i < D.cities.length; i++) {
       const [town, , countyName] = info(D.cities[i]);
@@ -2832,7 +2913,9 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
   $("cmp-common").onchange = e => { cmp.common = e.target.checked; renderCompare(); syncControls(); syncUrl(); };
   fillCompare();
 
+  let compareWidth = 0;
   function renderCompare() {
+    compareWidth = $("cmp-out").clientWidth;
     const byPlace = cmp.mode === "place";
     $("cmp-period-label").hidden = byPlace;
     $("cmp-common").checked = cmp.common;
@@ -2876,7 +2959,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     rows.push(["Medical share", S.map(s => pct(s.med, s.n))], ["Medical dispatches without a priority code", S.map((s, k) => days[k] ? fmt(s.med - s.priority) : "–")], ["Delta/Echo among priority-coded medical dispatches", S.map(s => pct(s.de, s.priority))]);
     const peak = s => { const m = Math.max(...s.hour); if (!m) return "–"; const hours = Array.from(s.hour, (n, h) => n === m ? hourLabel(h) : null).filter(Boolean); return hours.length <= 3 ? hours.join(", ") : `Tie across ${hours.length} hours`; };
     rows.push(["Peak hour (full day)", S.map(peak)]);
-    const table = `<table class="cmp-table cmp-summary"><thead><tr><th scope="col">Measure</th><th scope="col" style="color:var(--cmp-a)">${esc(names[0])}</th><th scope="col" style="color:var(--cmp-b)">${esc(names[1])}</th></tr></thead><tbody>` +
+    const table = `<table class="cmp-table cmp-summary"><thead><tr><th scope="col">Measure</th><th scope="col" style="color:var(--cmp-a-text)">${esc(names[0])}</th><th scope="col" style="color:var(--cmp-b-text)">${esc(names[1])}</th></tr></thead><tbody>` +
       rows.map(([l, v]) => `<tr><td>${l}</td><td>${v[0]}</td><td>${v[1]}</td></tr>`).join("") + `</tbody></table>`;
     // hour profile: average per report day
     const W = Math.max(300, $("cmp-out").clientWidth || 520), H = 170, pl = 40, pr = 10, pt = 10, pb = 24;
@@ -2892,16 +2975,19 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     for (let h = 0; h < 24; h++) svg += `<rect data-compare-hour="${h}" x="${Math.max(pl, X(h) - (W - pl - pr) / 46)}" y="${pt}" width="${(W - pl - pr) / 23}" height="${H - pt - pb}" fill="transparent" tabindex="${h === 0 ? 0 : -1}" role="button" aria-label="${esc(hourDescription(h))}"><title>${esc(hourDescription(h))}</title></rect>`;
     const chart = `<div><h3 class="eyebrow" style="margin:0 0 6px">Dispatches per report day, by hour</h3><p class="note-sm">Full-day profile. Hover, tap or use arrow keys for values. A: blue; B: orange.</p><div class="cmp-chart"><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Hourly profile comparison">${svg}</svg></div><p class="note-sm" id="cmp-hour-detail" aria-live="polite">${esc(hourDescription(st.hour >= 0 ? st.hour : 0))}</p><details><summary>Hourly counts and rates</summary><div class="scroll-x"><table class="cmp-table"><thead><tr><th scope="col">Hour</th>${names.map(n => `<th scope="col">${esc(n)}: count / per day</th>`).join("")}</tr></thead><tbody>${Array.from({ length: 24 }, (_, h) => `<tr><th scope="row">${hourLabel(h)}</th>${S.map((s, k) => `<td>${days[k] ? `${fmt(s.hour[h])} / ${fmt1(prof[k][h])}` : "No reports available"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details></div>`;
     // biggest differences in call mix (share of each side's dispatches)
+    const yearIds = byPlace ? D.years.map((y, i) => i).filter(y => st.year < 0 || st.year === y) : [cmp.ya, cmp.yb];
+    const used = D.dates.map((iso, d) => d).filter(d => allowedDate(d) && yearIds.includes(dateYear[d])), newer = used.some(dateHasNewReport);
+    // Two years can sit on opposite sides of the reporting change. Two places always share the same dates.
+    const crosses = !byPlace && newer && used.some(d => D.dateReportFormats[d].includes("A"));
     let diffs = "";
     if (S[0].n >= 30 && S[1].n >= 30) {
-      const d = groups.map((g, i) => [i, S[0].grp[i] / S[0].n, S[1].grp[i] / S[1].n]).filter(r => S[0].grp[r[0]] + S[1].grp[r[0]] >= 20)
+      const d = groups.map((g, i) => [i, S[0].grp[i] / S[0].n, S[1].grp[i] / S[1].n]).filter(r => S[0].grp[r[0]] + S[1].grp[r[0]] >= 20 && !(crosses && groupSide[r[0]]))
         .sort((a, b) => Math.abs(b[1] - b[2]) - Math.abs(a[1] - a[2])).slice(0, 6);
       diffs = `<div><h3 class="eyebrow" style="margin:0 0 6px">Biggest differences in call mix</h3><div class="diff">` +
-        d.map(([i, a, b]) => `<div><span>${esc(groupLabel[i])}</span><span><b style="color:var(--cmp-a)">${(100 * a).toFixed(1)}%</b> vs <b style="color:var(--cmp-b)">${(100 * b).toFixed(1)}%</b></span></div>`).join("") +
-        `</div><p class="note-sm" style="margin-top:6px">Share of each side's dispatches.</p></div>`;
+        d.map(([i, a, b]) => `<div><span>${esc(groupLabel[i])}</span><span><b style="color:var(--cmp-a-text)">${(100 * a).toFixed(1)}%</b> vs <b style="color:var(--cmp-b-text)">${(100 * b).toFixed(1)}%</b></span></div>`).join("") +
+        `</div><p class="note-sm" style="margin-top:6px">Share of each side's dispatches.${crosses ? " Call types found only before or only after the July 15, 2025 reporting change are left out." : ""}</p></div>`;
     } else diffs = `<p class="so-note">Too few dispatches on one side to compare the call mix.</p>`;
-    const yearIds = byPlace ? D.years.map((y, i) => i).filter(y => st.year < 0 || st.year === y) : [cmp.ya, cmp.yb];
-    const warning = D.dates.some((iso, d) => dateHasNewReport(d) && allowedDate(d) && yearIds.includes(dateYear[d])) ? `<p class="so-note">Reports from July 15, 2025 omit some proactive police dispatch types.</p>` : "";
+    const warning = newer ? `<p class="so-note" data-change-warning>${crosses ? "<b>These years are not directly comparable.</b> " : ""}${esc(changeNote)} ${esc(changeForSelection())}</p>` : "";
     const monthly = byPlace ? "" : `<details><summary>Report coverage by month</summary><p class="note-sm">Days used / calendar days matching the month and weekday filters. Shared-date mode may exclude otherwise available reports. Missing reports are not zero activity.</p><div class="scroll-x"><table class="cmp-table"><thead><tr><th scope="col">Month</th>${names.map(n => `<th scope="col">${esc(n)}</th>`).join("")}</tr></thead><tbody>${MON.map((m, month) => {
       if (st.month >= 0 && st.month !== month + 1) return "";
       return `<tr><th scope="row">${m}</th>${[cmp.ya, cmp.yb].map(y => {
@@ -2919,8 +3005,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
   $("cmp-out").addEventListener("keydown", e => { const el = e.target.closest("[data-compare-hour]"); if (!el) return;
     if (["ArrowLeft", "ArrowRight", "Home", "End", "Enter", " "].includes(e.key)) { e.preventDefault(); const h = +el.dataset.compareHour, next = e.key === "Home" ? 0 : e.key === "End" ? 23 : Math.max(0, Math.min(23, h + (e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0))); const target = $("cmp-out").querySelector(`[data-compare-hour="${next}"]`); inspectCompareHour(target); target.focus(); }
   });
-  let compareWidth = -1;
-  new ResizeObserver(entries => { const width = entries[0].contentRect.width; if (Math.abs(width - compareWidth) > .5) { compareWidth = width; renderCompare(); } }).observe($("cmp-out"));
+  new ResizeObserver(() => { const width = $("cmp-out").clientWidth; if (width && width !== compareWidth) renderCompare(); }).observe($("cmp-out"));
 
 
   // ---------- policing: estimated dispatch-type classification
@@ -2944,7 +3029,10 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     const kind = D.agencyKind[u];
     return POLICE.has(kind) ? "var(--c1)" : kind === "FIRE" ? "var(--c3)" : kind === "EMS" ? "var(--c2)" : "var(--muted)";
   };
+  const announcePair = text => { if ($("net-status").textContent !== text) $("net-status").textContent = text; };
+  let pairMonth = null, pairKey = "";
   function renderPair(panel, focus, end) {
+    if (pairKey !== focus.id + "-" + end.id) { pairKey = focus.id + "-" + end.id; pairMonth = null; }
     const total = focus.links.get(end.id) || 0;
     const card = document.createElement("div");
     card.className = "pair-card";
@@ -2973,10 +3061,11 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
       <div class="pair-grid"><div><strong>Shared incidents by month</strong>
       <p class="note-sm">Select a month for its call types. Stripes mean no covered days in the selection.</p>
       ${years.map(y=>`<div class="pair-year"><b>${y}</b>${row(y)}</div>`).join("")}</div>
-      <div class="pair-detail" aria-live="polite"></div></div>
-      <p class="note-sm">Totals depend on report coverage. Newer reports omit traffic stops and premise checks. Each incident uses the earliest matching dispatch for this pair.</p>`);
+      <div class="pair-detail"></div></div>
+      <p class="note-sm">Totals depend on report coverage. Newer reports lack some call types found earlier. Each incident uses the earliest matching dispatch for this pair.</p>`);
     const detail=card.querySelector(".pair-detail");
     function select(key) {
+      pairMonth = key;
       const types = key ? months.get(key)||[] : [...months.values()].flat();
       const counts=new Map();
       for (const t of types) counts.set(t,(counts.get(t)||0)+1);
@@ -2989,16 +3078,17 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
         ${top.length?"Most frequent call types":""}
         ${top.map(([t,n])=>`<div class="pair-type"><span>${esc(D.types[t][0])}</span><b>${fmt(n)}</b></div>`).join("")}
         ${key?'<button type="button" class="btn" data-all-months>All selected dates</button>':""}`;
+      return `${key?title(key):"All selected dates"}: ${fmt(types.length)} shared ${types.length===1?"incident":"incidents"}.`;
     }
     card.onclick = e => {
       const btn=e.target.closest("[data-period]");
-      if (btn) select(btn.dataset.period);
+      if (btn) announcePair(select(btn.dataset.period));
       if (e.target.closest("[data-all-months]")) {
         card.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
-        select(null);
+        announcePair(select(null));
       }
     };
-    select(null);
+    select(covered.has(pairMonth) ? pairMonth : null);
   }
   function renderPath(nodes, focus) {
     const target = $("net-target");
@@ -3012,7 +3102,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     $("net-min").disabled = st.destination < 0;
     const panel = $("net-path");
     panel.hidden = st.destination < 0;
-    if (panel.hidden) { panel.replaceChildren(); return; }
+    if (panel.hidden) { panel.replaceChildren(); pairMonth = null; announcePair(""); return; }
     const end = nodes[st.destination];
     const path = networkPath(nodes, focus.id, end.id, st.minimum);
     const badge = id => `<span class="net-stop" style="--kind:${networkColor(id)}">${esc(D.agencies[id])}</span>`;
@@ -3027,6 +3117,9 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
         <p>Counts show shared incidents with ${esc(D.agencies[focus.id])} first and ${esc(D.agencies[end.id])} second. Select a row to change focus.</p>
         <div class="net-common">${via.map(([id,n]) => `<button class="net-row" data-partner="${id}" style="--kind:${networkColor(id)}"><i></i><span>${esc(D.agencies[id])}</span><b>${fmt(n)} / ${fmt(end.links.get(id))}</b></button>`).join("")}</div></details>` : ""}`;
     renderPair(panel,focus,end);
+    const ends = `${D.agencies[focus.id]} and ${D.agencies[end.id]}`, direct = focus.links.get(end.id);
+    announcePair(path.length === 2 ? `Direct connection between ${ends}: ${fmt(direct)} shared ${direct===1?"incident":"incidents"}.` :
+      path.length ? `Shortest path between ${ends}: ${path.length-1} links.` : `No path between ${ends} meets this minimum.`);
   }
   let networkView;
   function changePath(destination, minimum) {
@@ -3218,7 +3311,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
   const localGuide = $("net-guide").textContent;
   function graphGuide() {
     if (!st.fullNetwork) return localGuide;
-    return "Line labels count shared incidents. Hover over or tap a line to see both agencies. " + (st.grouped ? "Select a group heading to see names. Zoom in for more labels. Faint lines connect groups. " : "") + "Hover or tap an agency to trace its links. Drag to rearrange. Click the graph before scrolling to zoom, or pinch on touchscreens." +
+    return "Line labels count shared incidents. Hover over or tap a line to see both agencies. " + (st.grouped ? "Select a group heading to see names. Zoom in for more labels. Faint lines connect groups. " : "") + "Hover or tap an agency to trace its links. Drag to rearrange. Click the graph before scrolling to zoom. On touchscreens, use two fingers to pan or zoom." +
       (document.fullscreenElement ? "" : " See the ranked connections below.");
   }
   function networkMatch(i) {
@@ -3301,7 +3394,8 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     st.unit = u;
     if (u >= 0 && D.agencyTypes[st.agency] !== D.agencyKind[u]) st.agency = -1;
     update();
-    if (!st.fullNetwork) $(document.fullscreenElement ? "net-plot" : "net-picker").focus({preventScroll:true});
+    // The activated row or circle may be gone after redrawing.
+    if (!st.fullNetwork || document.activeElement === document.body) $(document.fullscreenElement ? "net-plot" : "net-picker").focus({preventScroll:true});
   }
   $("net-picker").addEventListener("change", e => focusAgency(+e.target.value));
   $("network-section").addEventListener("click", e => {
@@ -3473,7 +3567,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
   })();
   const townLabelOf = k => k.startsWith("C:") ? `${titleCase(k.slice(2))} County` : titleCase(k.slice(2));
   const townCenter = (() => {
-    const out = {};
+    const out = { __proto__: null };
     D.basemap.towns.forEach(t => out["T:" + t.key] = t.label);
     D.basemap.places.forEach(p => { if (!out["T:" + p.key] && p.kind === "city") { const b = L.polygon(p.rings).getBounds().getCenter(); out["T:" + p.key] = [b.lat, b.lng]; } });
     return out;
@@ -3558,10 +3652,8 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     const outAll = [...agOut.values()].reduce((s, a) => s + a[1], 0), all = [...agOut.values()].reduce((s, a) => s + a[0], 0);
     $("flow-insight").innerHTML = (all ? `<span><b>${(100 * outAll / all).toFixed(0)}%</b> of ${fmt(all)} ${flowKind === "FIRE" ? "fire department" : "ambulance"} dispatches with known destinations were in a different town from the agency's most-served town${placeTown ? `; connections shown touch ${esc(townLabelOf(placeTown))}` : ""}.` +
       ` The map shows ${drawn.length} of ${routes.length} connections.</span>` : "<span>No dispatches with known destinations match these filters.</span>") + `<span>${fmt(unknown)} dispatches with unknown destinations excluded.</span>`;
-
-    // agencies by share beyond the most-served town (both fire and EMS, independent of the toggle)
-    renderOutside();
   }
+  // Agencies by share beyond the most-served town (both fire and EMS, independent of the toggle).
   let outsideShowAll = false;
   function renderOutside() {
     const agg = new Map(); let unknown = 0;
@@ -3614,7 +3706,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     for (let li = 0; li < D.locations.length; li++) {
       const l = D.locations[li], n = locTotal[li];
       if (l[4] === "municipality") town += n;
-      else if (["street", "street_nearby"].includes(l[4]) && Number.isFinite(l[5])) errW.push([l[5], n]);
+      else if (["street", "street_nearby"].includes(l[4]) && modeledError(l)) errW.push([l[5], n]);
     }
     for (let i = 0; i < N; i++) { if (R.q[i]) none++; else if (!R.l[i]) failed++; }
     errW.sort((a, b) => a[0] - b[0]);
@@ -3624,10 +3716,10 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     const days = D.yearDays.reduce((a, b) => a + b, 0);
     $("about-coverage").innerHTML = `The collection has reports for <b>${days}</b> days: ${D.years.map((y, i) => `<b>${D.yearDays[i]}</b> in ${y}`).join(", ")}. ` +
       `The archive includes public downloads and reports supplied directly by the county. A gap means no records are available for that day. It does not establish zero activity.`;
-    $("about-location").innerHTML = `We remove suspected house-number prefixes before mapping or exporting street names. Streets are matched to Census roads within the reported municipality, allowing a 200 m boundary tolerance. Reviewed locations across county municipalities use saved Oneida County CAD road references, with exact name matching and the same boundary check. Ramp, exit and travel-direction qualifiers are preserved; an unresolved qualifier is not silently replaced by the main road. Separate matching road stretches are flagged as ambiguous. These points use road-length weighting; named complex/access features are approximate and do not establish a building or entrance. Current reference geometry may differ from historical conditions. Plausible address-range weights guide placement; these are not verified address counts. Circles combine matching dispatches at the same estimated point. Select a point for its reported-location breakdown; street labels and reported coordinates are included in dispatch downloads. Unmatched streets are grouped at an approximate municipality point, not an incident site. ` +
+    $("about-location").innerHTML = `We remove suspected house-number prefixes before mapping or exporting street names. Streets are matched to Census roads within the reported municipality, allowing a 200 m boundary tolerance. Reviewed locations across county municipalities use saved Oneida County CAD road references, with exact name matching and the same boundary check. Ramp, exit and travel-direction qualifiers are preserved; an unresolved qualifier is not silently replaced by the main road. Separate matching road stretches are flagged as ambiguous. These points use road-length weighting; named complex/access features are approximate and do not establish a building or entrance. Current reference geometry may differ from historical conditions. Plausible address-range weights guide placement; these are not verified address counts. Circles combine matching dispatches at the same estimated point. Select a point for its reported-location breakdown; street labels and rounded reported coordinates are included in dispatch downloads. Unmatched streets are grouped at an approximate municipality point, not an incident site. ` +
       `The dispatch-weighted median modeled mean straight-line distance is <b>${med == null ? "unavailable" : fmt(Math.round(med / 10) * 10) + " m"}</b>. This describes assumed street-location distributions, not measured distances to actual incidents or a verified accuracy percentage; long rural roads have greater uncertainty. ` +
       `<b>${pct(town / N)}</b> of dispatches use a town estimate. Dashed circles include town estimates or tentative street matches. ` +
-      `<b>${pct(none / N)}</b> have no reported location and remain unmapped; <b>${fmt(failed)}</b> have a reported location that could not be mapped. Coordinates printed in a report are preserved individually.`;
+      `<b>${pct(none / N)}</b> have no reported location and remain unmapped; <b>${fmt(failed)}</b> have a reported location that could not be mapped. Coordinates printed in a report are published to three decimal places, about 100 m.`;
   }
 
   const days = D.yearDays.reduce((a, b) => a + b, 0);
@@ -3780,10 +3872,14 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     }
     $("replay-hours").querySelectorAll("button").forEach((b,h) => b.classList.toggle("on",Math.floor(replaySeconds/3600)===h));
   }
-  function chooseReplayDay(date) {
-    pauseReplay(); replayDate = date; replaySeconds = 0; replayFeedKey = "!";
+  function pickReplayDay(date) {
+    pauseReplay(); replayDate = date; replaySeconds = 0;
     replayRows = [...(replayDays.get(date) || [])].sort((a,b) => R.z[a]-R.z[b] || a-b);
-    $("replay-date").value = date;
+  }
+  function chooseReplayDay(date) { pickReplayDay(date); drawReplayDay(); }
+  function drawReplayDay() {
+    replayFeedKey = "!";
+    $("replay-date").value = replayDate;
     $("replay-date-calendar").disabled = !replayRows.length;
     const hours = Array(24).fill(0); for (const i of replayRows) hours[R.h[i]]++;
     const max = Math.max(1,...hours);
@@ -3793,15 +3889,18 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     renderReplay();
   }
   function setReplayData(days) {
-    drawReplayBase();
     const keys = [...days.keys()].sort((a,b) => a-b), oldKeys = [...replayDays.keys()].sort((a,b) => a-b);
     const unchanged = keys.length === oldKeys.length && keys.every((d,j) => d === oldKeys[j] && days.get(d).length === replayDays.get(d).length && days.get(d).every((i,k) => i === replayDays.get(d)[k]));
     replayDays = days;
-    if (unchanged && replayDate !== "") { replayFeedKey = "!"; renderReplay(); return; }
-    $("replay-date").innerHTML = keys.map(d => `<option value="${d}">${esc(dateLabel(D.dates[d]))} · ${fmt(days.get(d).length)} dispatches</option>`).join("");
+    if (unchanged && replayDate !== "") return;
     const busiest = keys.reduce((best,d) => best === "" || days.get(d).length > days.get(best).length ? d : best, "");
     if (!days.has(replayDate)) replayChosen = false;
-    chooseReplayDay(days.has(replayDate) ? replayDate : busiest);
+    pickReplayDay(days.has(replayDate) ? replayDate : busiest);
+  }
+  function drawReplay() {
+    drawReplayBase();
+    $("replay-date").innerHTML = [...replayDays.keys()].sort((a,b) => a-b).map(d => `<option value="${d}">${esc(dateLabel(D.dates[d]))} · ${fmt(replayDays.get(d).length)} dispatches</option>`).join("");
+    drawReplayDay();
   }
   function seekReplay(seconds) { pauseReplay(); replaySeconds = Math.min(86400,Math.max(0,seconds)); replayMap.closePopup(); renderReplay(); }
   $("replay-date").addEventListener("change", e => {
@@ -4090,6 +4189,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     const shown = all ? rows : rows.slice(0, 8), remainder = rows.slice(shown.length).reduce((s, r) => s + r.n, 0);
     return `<table class="surge-table"><caption class="surge-caption">${esc(heading)}</caption><thead><tr><th scope="col">${kind}</th><th scope="col">Dispatches</th></tr></thead><tbody>` + shown.map(r => `<tr><td>${esc(r.name)}</td><td>${fmt(r.n)}</td></tr>`).join("") + (remainder ? `<tr><td>Remaining ${kind === "Agency" ? "agencies" : "destinations"}</td><td>${fmt(remainder)}</td></tr>` : "") + '</tbody></table>';
   }
+  let surgeWidth = 0;
   function renderSurge() {
     const data = surgeData(), { rows, refs, referenceRows, bins, reference, totals, comparable } = data;
     if (surge.bin < 0 || !surge.touched) surge.bin = data.peak;
@@ -4107,7 +4207,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     $("surge-reference").textContent = `Reference: ${refs.length} nearby ${DOW_LONG[dateDow[data.d]]}s with the same report format.${!comparable ? " Comparison unavailable (minimum 4 dates)." : refs.length < 8 ? " Small sample." : ""}`;
     $("surge-reference-dates").textContent = refs.length ? refs.map(d => D.dates[d]).join(", ") + ". Dates with zero matching dispatches are included." : "No eligible reference dates are covered.";
     $("surge-reference-dates").dataset.dates = refs.map(d => D.dates[d]).join(",");
-    const W = Math.max(240, $("surge-chart").clientWidth || 960), H = 240, left = 40, right = 12, top = 14, bottom = 30, chartW = W-left-right, chartH = H-top-bottom;
+    const W = Math.max(240, (surgeWidth = $("surge-chart").clientWidth) || 960), H = 240, left = 40, right = 12, top = 14, bottom = 30, chartW = W-left-right, chartH = H-top-bottom;
     const ceiling = Math.ceil(Math.max(1, ...totals, ...(comparable ? reference.map(n => n/refs.length) : [])));
     const x = b => left + b * chartW / 96, y = n => H-bottom-n/ceiling*chartH;
     const colors = ["--c1", "--c3", "--c2", "--muted"];
@@ -4164,7 +4264,7 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     saveCsv(`oneida-surge-${surge.date}.csv`, [["review_date","interval_start","interval_end","police_dispatches","fire_dispatches","ems_agency_dispatches","other_dispatches","total_dispatches","reference_mean","reference_date_count","reference_dates","place_filter","category_filter","call_type_filter","call_group_filter","responder_filter","agency_filter"],
       ...data.bins.map((a,b) => [surge.date,replayClock(b*900),replayClock((b+1)*900),...a,data.totals[b],data.comparable ? data.reference[b]/data.refs.length : "",data.refs.length,data.refs.map(d=>D.dates[d]).join(";"),st.place,st.cat,st.type>=0 ? D.types[st.type][0] : "",st.group>=0 ? groups[st.group] : "",st.agency>=0 ? D.agencyTypes[st.agency] : "",st.unit>=0 ? D.agencies[st.unit] : ""]) ]);
   };
-  new ResizeObserver(() => { if (surgeCache) renderSurge(); }).observe($("surge-chart"));
+  new ResizeObserver(() => { const width = $("surge-chart").clientWidth; if (surgeCache && width && width !== surgeWidth) renderSurge(); }).observe($("surge-chart"));
 
   const helpSections = [
     ["surge-section", "Compare 15-minute dispatch counts with similar days. The selected hour does not limit this chart."],
@@ -4280,8 +4380,14 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
     replay:"Playback", surge:"Surge review"
   };
   const app = document.querySelector(".app");
-  const panels = Array.from($("patterns").children);
-  const panelKey = el => el.id.replace(/-section$/, "");
+  // Opening a topic replaces the tabs, so return focus to the one just chosen.
+  $("topics").onclick = e => {
+    const link = e.target.closest("a");
+    if (!link || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (link.hash !== location.hash) { history.pushState(null, "", link.hash); navigateHistory(); }
+    $("topics").querySelector("[aria-current]").focus({preventScroll:true});
+  };
   function showPage() {
     const key = location.hash.slice(1);
     const name = Object.hasOwn(pages,key) ? key :
@@ -4314,7 +4420,8 @@ document.getElementById("load-retry").addEventListener("click", () => location.r
       panel.hidden = !full && (split ? panelKey(panel) !== active : !sections.includes(panelKey(panel)));
       panel.style.order = full ? "" : sections.indexOf(panelKey(panel));
     }
-    if (!$("network-section").hidden) renderNetwork();
+    routed = true;
+    drawStalePanels();
     if (split) document.title = topics[active] + " | " + title + " | Oneida County 911";
     if ($("replay-section").hidden) pauseReplay();
     if (home || full) refit();

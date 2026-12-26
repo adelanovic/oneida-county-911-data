@@ -136,6 +136,10 @@ function datasetCounts() {
 }
 
 async function main() {
+  // Every launch with a new profile makes Chromium test for a blank Windows password. Windows counts
+  // that as a failed sign-in, so a few local runs can lock the account.
+  assert(process.platform !== 'win32' || process.env.ALLOW_LOCAL_BROWSER === '1',
+    'Run the browser checks with the Actions verify mode. On Windows they can lock your account; set ALLOW_LOCAL_BROWSER=1 to accept that.');
   const root = path.resolve(__dirname, '../docs');
   const server = http.createServer((request, response) => {
     const relative = decodeURIComponent(new URL(request.url, 'http://localhost').pathname).replace(/^\/docs\//, '');
@@ -153,11 +157,14 @@ async function main() {
   const fmt = n => n.toLocaleString('en-US');
   const browserPath = process.env.BROWSER_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'oneida-ui-'));
+  const shots = process.env.SCREENSHOT_DIR;
+  if (shots) fs.mkdirSync(shots, { recursive: true });
   const browser = spawn(browserPath, ['--headless=new', '--disable-gpu', '--disable-extensions', '--no-first-run',
-    '--remote-debugging-port=19229', `--user-data-dir=${profile}`, 'about:blank'], { windowsHide: true, stdio: ['ignore','ignore','pipe'] });
+    '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { windowsHide: true, stdio: ['ignore','ignore','pipe'] });
   let spawnError, startupLog = '';
   browser.stderr.on('data', chunk => { startupLog = (startupLog + chunk).slice(-1200); });
   browser.on('error', error => { spawnError = error; });
+  const exited = new Promise(resolve => { browser.once('exit', resolve); browser.once('error', resolve); });
   let ws, send;
   const watchdog = setTimeout(() => { console.error('Browser regression check timed out'); browser.kill(); process.exitCode = 1; ws?.close(); }, process.env.GITHUB_ACTIONS ? 900000 : 300000);
   try {
@@ -166,7 +173,9 @@ async function main() {
       if (spawnError) throw spawnError;
       if (browser.exitCode !== null) throw new Error('Browser exited during startup ' + browser.exitCode + ' ' + startupLog);
       try {
-        const tabs = await (await fetch('http://127.0.0.1:19229/json/list')).json();
+        // The browser picks a free port and writes it to its own profile, so runs can overlap.
+        const port = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split(/\r?\n/)[0];
+        const tabs = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
         target = tabs.find(t => t.url === 'about:blank');
         if (target) break;
       } catch (_) {}
@@ -233,8 +242,9 @@ async function main() {
     const initialGeometry = await evaluate(`({bottom:document.querySelector('#map').getBoundingClientRect().bottom, height:innerHeight})`);
     assert(initialGeometry.bottom <= initialGeometry.height + 1, 'Desktop map must fit the first screen: ' + JSON.stringify(initialGeometry));
     async function screenshot(name) {
+      if (!shots) return;
       const result = await send('Page.captureScreenshot', { format: 'png' });
-      fs.writeFileSync(path.join(profile, name + '.png'), Buffer.from(result.data, 'base64'));
+      fs.writeFileSync(path.join(shots, name + '.png'), Buffer.from(result.data, 'base64'));
     }
     const mapSummary = await evaluate(`({
       bar:parseFloat(document.querySelector('#mapped-fill').style.width),
@@ -442,8 +452,11 @@ async function main() {
       await navigate(pageUrl+'?cat='+encodeURIComponent(category));
       assert.equal(await evaluate(`document.querySelector('#cat').value`), category);
     }
-    await navigate(pageUrl+'?cat=UNCATEGORIZED');
-    assert.equal(await evaluate(`document.querySelector('#cat').value`),'UNCATEGORIZED');
+    // Unmapped call types are published only on days that have some.
+    if (!categories.includes('UNCATEGORIZED')) {
+      await navigate(pageUrl+'?cat=UNCATEGORIZED');
+      assert.equal(await evaluate(`document.querySelector('#cat').value`),'ALL');
+    }
     await evaluate(`document.querySelector('.section-nav a[href="#trends"]').click()`);
     await delay(200);
     await evaluate(`(()=>{const c=document.querySelector('#city');c.value='T:UTICA';c.dispatchEvent(new Event('change'));history.back()})()`);
@@ -452,6 +465,248 @@ async function main() {
       for(let i=0;i<40 && await evaluate(`document.querySelector('.app').dataset.page !== '${view}'`);i++) await delay(50);
       assert.equal(await evaluate(`document.querySelector('.app').dataset.page`),view);
       assert.equal(await evaluate(`document.querySelector('#city').value`),'T:UTICA');
+    }
+    {
+    // Real keys and touches: the browser decides what scrolls and where focus goes.
+    const press = async (key, code, keyCode, text) => {
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key,code,windowsVirtualKeyCode:keyCode,...(text ? {text} : {})});
+      await send('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:keyCode});
+    };
+    const enter = () => press('Enter','Enter',13,'\r');
+    const touch = (type, ...touchPoints) => send('Input.dispatchTouchEvent',{type,touchPoints:touchPoints.map(([x,y],id)=>({x,y,id}))});
+    const swipe = async (from, to) => {
+      await touch('touchStart',...from);
+      for (let i=1;i<=8;i++) {
+        await touch('touchMove',...from.map(([x,y],k)=>[x+(to[k][0]-x)*i/8,y+(to[k][1]-y)*i/8]));
+        await delay(20);
+      }
+      await touch('touchEnd');
+      await delay(150);
+    };
+    const waitFor = async (expression, message) => {
+      for (let i=0;i<60;i++) { if (await evaluate(expression)) return; await delay(50); }
+      assert.fail(message);
+    };
+    const graphState = `(()=>{const plot=document.querySelector('#net-plot'),r=plot.getBoundingClientRect();
+      return {scroll:scrollY,view:plot.querySelector('.net-layer').style.transform,x:r.left+r.width/2,y:r.top+r.height/2,left:r.left,top:r.top,height:r.height,zoom:document.querySelector('#net-controls output').textContent}})()`;
+    const centerGraph = `document.querySelector('#net-plot').scrollIntoView({block:'center',behavior:'instant'})`;
+
+    await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
+    await navigate(pageUrl+'?year=2024#network');
+    const choose = (id, value) => `(()=>{const e=document.querySelector('${id}');e.value='${value}';e.dispatchEvent(new Event('change'))})()`;
+    for (const [layout,open] of [['top six','0'],['strongest ties',`document.querySelector('#net-full').click()`],['communities',choose('#net-method','community')],['free',`document.querySelector('#net-group').click()`]]) {
+      await evaluate(open);
+      for (const focused of [false,true]) {
+        await evaluate(centerGraph+`;document.querySelector('#net-plot').${focused ? 'focus({preventScroll:true})' : 'blur()'}`);
+        // Start once on an agency and once on the background.
+        const spots=await evaluate(`(()=>{const plot=document.querySelector('#net-plot'),r=plot.getBoundingClientRect();
+          const mid=[...plot.querySelectorAll('.net-node i')].map(e=>e.getBoundingClientRect()).find(b=>b.top>r.top+r.height*.4 && b.bottom<innerHeight-160);
+          return [[mid.left+mid.width/2,mid.top+mid.height/2],[r.left+6,r.top+r.height*.55]]})()`);
+        for (const [x,y] of spots) {
+          const before=await evaluate(graphState);
+          await swipe([[x,y]],[[x+4,y-170]]);
+          const after=await evaluate(graphState);
+          assert(after.scroll-before.scroll>90,'A vertical swipe must scroll the page: '+JSON.stringify({layout,focused,before,after}));
+          assert.equal(after.view,before.view,'A one-finger swipe must not move the graph');
+          await evaluate(centerGraph);
+        }
+      }
+      const still=await evaluate(graphState);
+      await swipe([[still.x-70,still.y]],[[still.x+40,still.y+3]]);
+      assert.equal((await evaluate(graphState)).view,still.view,'One finger must not pan sideways either');
+      await delay(300); // Let any momentum end.
+      const settled=await evaluate(graphState);
+      await swipe([[still.x-40,still.y],[still.x+40,still.y]],[[still.x-40,still.y-60],[still.x+40,still.y-60]]);
+      const panned=await evaluate(graphState);
+      assert.notEqual(panned.view,still.view,'Two fingers move the graph: '+layout);
+      assert.equal(panned.scroll,settled.scroll,'Two fingers must not scroll the page');
+      await swipe([[still.x-30,still.y],[still.x+30,still.y]],[[still.x-90,still.y],[still.x+90,still.y]]);
+      assert(parseInt((await evaluate(graphState)).zoom)>150,'Two fingers zoom the graph');
+    }
+    await send('Emulation.setTouchEmulationEnabled',{enabled:false});
+    await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+    for (const layout of ['','&network=all']) {
+      await navigate(pageUrl+'?year=2024'+layout+'#network');
+      await evaluate(centerGraph+`;document.activeElement.blur()`);
+      const wheel=async()=>{ const {left,top}=await evaluate(graphState); await send('Input.dispatchMouseEvent',{type:'mouseWheel',x:left+12,y:top+120,deltaX:0,deltaY:-120}); await delay(250); };
+      const before=await evaluate(graphState);
+      await wheel();
+      const passed=await evaluate(graphState);
+      assert.equal(passed.zoom,'100%','The wheel must not zoom an unfocused graph');
+      assert(passed.scroll<before.scroll,'The wheel must scroll the page over an unfocused graph');
+      await evaluate(centerGraph+`;document.querySelector('#net-plot').focus({preventScroll:true})`);
+      const held=await evaluate(graphState);
+      await wheel();
+      const zoomed=await evaluate(graphState);
+      assert(parseInt(zoomed.zoom)>100 && zoomed.scroll===held.scroll,'The wheel zooms a focused graph');
+    }
+    console.log('PASS: one-finger swipes always scroll past the network graph, two fingers move it, and the wheel waits for focus');
+
+    for (const layout of ['','&network=all']) {
+      await navigate(pageUrl+'?year=2024'+layout+'#network');
+      const next=await evaluate(`(()=>{const row=document.querySelector('#net-list .net-row');row.focus();return window.oneidaData.agencies[+row.dataset.partner]})()`);
+      await enter();
+      const focus=await evaluate(`({title:document.querySelector('#net-title').textContent,id:document.activeElement.id})`);
+      assert.deepEqual(focus,{title:next,id:'net-picker'},'A connection row must hand focus to the agency picker');
+    }
+    await navigate(pageUrl+'#trends');
+    for (let tab=1;tab<4;tab++) {
+      const hash=await evaluate(`(()=>{const a=document.querySelectorAll('#topics a')[${tab}];a.focus();return a.hash})()`);
+      await enter();
+      await waitFor(`location.hash==='${hash}' && document.activeElement.matches('#topics [aria-current]') && document.activeElement.hash==='${hash}'`,'Topic tab must keep focus: '+hash);
+    }
+    console.log('PASS: keyboard focus survives network connection rows and topic tabs');
+
+    await navigate(pageUrl+'?network=all#network');
+    const history=await evaluate(`(()=>{
+      const pick=(id,v)=>{const e=document.querySelector(id);e.value=v;e.dispatchEvent(new Event('change'))};
+      const status=document.querySelector('#net-status'),said=()=>status.textContent;
+      const pressed=()=>document.querySelector('.pair-year [aria-pressed=true]')?.dataset.period;
+      pick('#net-target',document.querySelector('#net-list .net-row').dataset.partner);
+      const out={direct:said()};
+      const month=[...document.querySelectorAll('.pair-year button:enabled')].find(b=>+b.dataset.count>0);month.click();
+      out.month=month.dataset.period;out.monthSaid=said();
+      pick('#net-min','25');out.kept=pressed();out.detail=document.querySelector('.pair-detail strong').textContent;out.title=month.title;
+      document.querySelector('[data-all-months]').click();out.all=pressed();
+      out.live=[...document.querySelectorAll('#net-path,#net-path *')].filter(e=>e.hasAttribute('aria-live')||e.getAttribute('role')==='status').length;
+      out.role=status.getAttribute('role');
+      document.querySelector('#net-clear').click();out.cleared=said();
+      return out;
+    })()`);
+    assert.equal(history.kept,history.month,'Changing the minimum must keep the selected month');
+    assert(history.title.startsWith(history.detail));
+    assert.equal(history.all,undefined);
+    assert.equal(history.live,0,'The pair card must not be announced as a whole');
+    assert.equal(history.role,'status');
+    assert(history.direct.startsWith('Direct connection between') && history.direct.length<200,history.direct);
+    assert(/^\w+ \d{4}: [\d,]+ shared incidents?\.$/.test(history.monthSaid),history.monthSaid);
+    assert.equal(history.cleared,'');
+    console.log('PASS: the pair history keeps its month across minimums and announces one short summary');
+
+    for (const name of ['constructor','__proto__','toString','hasOwnProperty']) {
+      await navigate(pageUrl+'?place='+name+'&compare=place&compareA='+name+'&compareB='+name+'&cat='+name+'&type='+name+'&agency='+name);
+      assert.equal(await evaluate(`document.querySelector('#total').textContent`),fmt(expected.total),name);
+      assert.deepEqual(await evaluate(`[document.querySelector('#city').value,document.querySelector('#cmp-a').value,document.querySelector('#cmp-b').value,location.search]`),['','T:UTICA','T:ROME',''],name);
+    }
+    assert.deepEqual(errors,[]);
+    console.log('PASS: built-in object names in links are ignored');
+
+    // Panels that were hidden during a change must match a fresh load of the same link once shown.
+    const shownPanels=`(()=>{const out={};for(const p of document.querySelectorAll('#patterns > *')){if(!p.offsetWidth)continue;
+      if(p.hasAttribute('data-stale'))throw new Error('Stale panel shown: '+p.id);
+      const copy=p.cloneNode(true);copy.querySelectorAll('.leaflet-container').forEach(e=>e.remove());
+      // Browsers may list the same attributes in a different order.
+      for(const e of copy.querySelectorAll('*')){const all=[...e.attributes].sort((a,b)=>a.name<b.name?-1:1);for(const a of all)e.removeAttribute(a.name);for(const a of all)e.setAttribute(a.name,a.value)}
+      out[p.id]=copy.innerHTML}return out})()`;
+    const views=['communities','standouts-section','population-section','compare-section','flows-section','outside-section','network','trends','time-patterns-section','mix-section','responders-section','medical-section','police-section','replay','surge-section','about','report'];
+    const visit=async hash=>{ await evaluate(`location.hash='${hash}'`); await waitFor(`document.querySelector('.app').dataset.page && [...document.querySelectorAll('#patterns > *')].some(p=>p.id==='${hash}' ? p.offsetWidth : document.querySelector('.app').dataset.page==='${hash}')`,'Did not open '+hash); await delay(60); };
+    await navigate(pageUrl+'#overview');
+    await evaluate(`(()=>{const set=(id,v)=>{const e=document.querySelector(id);e.value=v;e.dispatchEvent(new Event('change'))};
+      set('#cat','TRAFFIC');set('#city','T:ROME');document.querySelector('#year [data-v="0"]').click()})()`);
+    assert(await evaluate(`[...document.querySelectorAll('#patterns > [data-stale]')].length>10`),'Hidden panels wait to be drawn');
+    const link=await evaluate('location.href.split("#")[0]'), late={};
+    for (const view of views) { await visit(view); late[view]=await evaluate(shownPanels); }
+    assert.equal(await evaluate(`document.querySelectorAll('[data-stale]').length`),0);
+    for (const view of views) {
+      await navigate(link+'&fresh='+view+'#'+view); await delay(60); // A new query forces a full load.
+      const fresh=await evaluate(shownPanels);
+      assert.deepEqual(Object.keys(late[view]),Object.keys(fresh),view);
+      for (const id in fresh) {
+        const [a,b]=[late[view][id],fresh[id]], at=[...b].findIndex((c,i)=>c!==a[i]);
+        assert(a===b,view+': '+id+' must match a fresh load: '+a.slice(at-80,at+80)+' <> '+b.slice(at-80,at+80));
+      }
+    }
+    // Every other way in: Back, a map action that changes page, and downloads from the shown panel.
+    await navigate(pageUrl+'#overview');
+    await visit('trends');
+    await evaluate(`(()=>{const e=document.querySelector('#city');e.value='T:UTICA';e.dispatchEvent(new Event('change'));history.back()})()`);
+    await waitFor(`document.querySelector('.app').dataset.page==='overview'`,'Back must return to the overview');
+    assert.equal(await evaluate(`[...document.querySelectorAll('[data-stale]')].some(p=>p.offsetWidth>0)`),false);
+    await evaluate(`document.querySelector('#week-days button:enabled').click();location.hash='surge-section'`);
+    await waitFor(`document.querySelector('#surge-section').offsetWidth>0`,'Surge review must open');
+    await evaluate(`document.querySelector('#surge-replay').click()`);
+    await waitFor(`document.querySelector('#replay-section').offsetWidth>0`,'Replay must open');
+    assert.equal(await evaluate(`document.querySelectorAll('#replay-section[data-stale]').length`),0);
+    assert(await evaluate(`+document.querySelector('#replay-status').dataset.total>0 && document.querySelector('#replay-date').selectedIndex>=0`));
+    console.log('PASS: hidden panels wait for their page and then match a fresh load exactly');
+
+    const contrastOf=`(()=>{
+      const canvas=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+      const paint=colors=>{canvas.clearRect(0,0,1,1);for(const c of colors){canvas.fillStyle=c;canvas.fillRect(0,0,1,1)}return [...canvas.getImageData(0,0,1,1).data].slice(0,3)};
+      const lum=rgb=>rgb.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+      return el=>{const layers=[];for(let e=el;e;e=e.parentElement)layers.unshift(getComputedStyle(e).backgroundColor);
+        const a=lum(paint(layers)),b=lum(paint([...layers,getComputedStyle(el).color]));return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+    })()`;
+    await navigate(pageUrl+'?place=T%3AUTICA&agency=Utica%20Fire%20Department#report');
+    for (const theme of ['light','dark']) {
+      const low=await evaluate(`(()=>{document.querySelector('#theme [data-theme="${theme}"]').click();const contrast=${contrastOf};
+        const targets=[...document.querySelectorAll('.cmp-summary thead th,#compare-section .diff b,.rank-row.on small,.rank-row.on .note-sm')];
+        if(document.querySelectorAll('.rank-row.on small').length<3||targets.length<6)return ['too few targets'];
+        return targets.map(e=>[e.textContent,contrast(e)]).filter(([,r])=>r<4.5)})()`);
+      assert.deepEqual(low,[],theme);
+    }
+    console.log('PASS: comparison headings and selected ranking rows are readable in both themes');
+
+    // Estimates of 0 in older data and null in newer data both mean that no estimate exists.
+    for (const missing of ['null','0']) {
+      const patched=await send('Page.addScriptToEvaluateOnNewDocument',{source:`const parse=JSON.parse;JSON.parse=function(...args){const d=parse.apply(this,args);if(d&&d.locations){window.noEstimate=[];
+        for(const kind of ['intersection','coordinates','street'])for(let i=0,n=0;i<d.locations.length&&n<2;i++)if(d.locations[i][4]===kind){d.locations[i][5]=${missing};window.noEstimate.push(i);n++}}return d}`});
+      await navigate(pageUrl);
+      const shown=await evaluate(`(async()=>{
+        const d=window.oneidaData,texts=[];
+        for(const li of window.noEstimate) {
+          const l=d.locations[li];
+          if(!l[2]) continue;
+          const q=document.querySelector('#q');q.value=l[2];q.dispatchEvent(new Event('input'));
+          const option=document.querySelector('#sugg [data-i="'+li+'"]');if(!option)continue;option.click();
+          const row=[...document.querySelectorAll('.point-details > ol > li')].find(e=>e.querySelector('b').textContent.startsWith(l[2]+':'));
+          if(row)texts.push(row.querySelector('.location-uncertainty').textContent);
+          document.querySelector('#chart-help-close').click();
+        }
+        let blob;const create=URL.createObjectURL,click=HTMLAnchorElement.prototype.click,csv=[];
+        try{URL.createObjectURL=b=>{blob=b;return 'blob:review'};HTMLAnchorElement.prototype.click=()=>{};
+          for(const id of ['dl-dispatches','dl-places']){document.getElementById(id).click();
+            const lines=(await blob.text()).split('\\r\\n').map(line=>line.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map(f=>f.replace(/,$/,''))),at=lines[0].indexOf('modeled_expected_error_m'),kind=lines[0].indexOf('location_precision');
+            csv.push([lines.slice(1).filter(f=>['intersection','coordinates'].includes(f[kind])).every(f=>f[at]===''),lines.slice(1).some(f=>f[at]==='0'),lines.slice(1).some(f=>+f[at]>0)])}
+        }finally{URL.createObjectURL=create;HTMLAnchorElement.prototype.click=click}
+        return {texts,csv};
+      })()`);
+      await send('Page.removeScriptToEvaluateOnNewDocument',{identifier:patched.identifier});
+      assert(shown.texts.length && shown.texts.every(t=>t.startsWith('No validated incident distance-error estimate')),missing+': '+shown.texts);
+      assert.deepEqual(shown.csv,[[true,false,true],[true,false,true]],'Missing estimates are blank in downloads');
+    }
+    console.log('PASS: placements without an estimate say so and stay blank in downloads');
+
+    // The July 15, 2025 system change must not read as a change in activity.
+    await navigate(pageUrl);
+    const change=await evaluate(`(()=>{
+      const d=window.oneidaData,r=d.records,rows=[{},{}];
+      for(let i=0;i<d.total;i++){const side=rows[r.p[i]?0:1];side[r.t[i]]=(side[r.t[i]]||0)+1}
+      const gone=Object.keys(rows[0]).filter(t=>!rows[1][t]&&d.types[t][1]!=='MEDICAL').sort((a,b)=>rows[0][b]-rows[0][a]);
+      return {count:gone.length,type:d.types[gone[0]],note:document.querySelector('#trend-section [data-change-note]').textContent,about:document.querySelector('#about').textContent}
+    })()`);
+    if (change.count) {
+      assert(change.note.includes(' '+fmt(change.count)+' non-medical call types') && change.note.includes('dropped or renamed'),change.note);
+      assert(change.about.includes(change.note));
+      const [type,category]=change.type;
+      await navigate(pageUrl+'?compare=year&compareA=2024&compareB=2026#compare-section');
+      const mixed=await evaluate(`document.querySelector('#cmp-out').innerText`);
+      assert(mixed.includes('not directly comparable') && mixed.includes('are left out'));
+      assert(!mixed.split('Biggest differences')[1]?.toUpperCase().includes(type));
+      await navigate(pageUrl+'?compare=year&compareA=2024&compareB=2026&type='+encodeURIComponent(type)+'#compare-section');
+      assert((await evaluate(`document.querySelector('[data-change-warning]').innerText`)).includes('appears only in reports before'));
+      await navigate(pageUrl+'?compare=year&compareA=2024&compareB=2026&cat='+category+'#compare-section');
+      assert(/include [\d,]+ call types in this selection/.test(await evaluate(`document.querySelector('[data-change-warning]').innerText`)));
+      for (const year of [2024,2026]) {
+        await navigate(pageUrl+'?year='+year+'#standouts-section');
+        const standouts=await evaluate(`({note:document.querySelector('#so-sub').textContent,names:[...document.querySelectorAll('#so .nm')].map(e=>e.textContent.toUpperCase())})`);
+        assert(standouts.note.includes('reporting change are hidden'));
+        assert(!standouts.names.includes(type),year+': '+standouts.names);
+      }
+    }
+    assert.deepEqual(errors,[]);
+    console.log('PASS: call types that vanish with the reporting change are counted from the data and kept out of comparisons across it');
     }
     await navigate(pageUrl+'?date=2024-07-16#time-patterns-section');
     await evaluate(`document.querySelector('#heat [data-k="dow:0"]').click()`);
@@ -1150,9 +1405,9 @@ async function main() {
     await navigate(pageUrl+'?surge=2025-08-01');
     assert(await evaluate(`!document.querySelector('#surge-report-warning').hidden`));
     await navigate(pageUrl+'?compare=year&compareA=2024&compareB=2025&month=8');
-    assert((await evaluate(`document.querySelector('#cmp-out').innerText`)).includes('Reports from July 15, 2025 omit'));
+    assert((await evaluate(`document.querySelector('[data-change-warning]').innerText`)).includes('not directly comparable'));
     await navigate(pageUrl+'?compare=year&compareA=2024&compareB=2025&month=6');
-    assert(!(await evaluate(`document.querySelector('#cmp-out').innerText`)).includes('Reports from July 15, 2025 omit'));
+    assert(!await evaluate(`!!document.querySelector('[data-change-warning]')`));
 
     const yearQuery='?compare=year&compareA=2024&compareB=2026';
     const dateEntries=Object.entries(expected.comparison.dates);
@@ -1167,7 +1422,7 @@ async function main() {
       assert.equal(missing['Dispatches'][1],'No reports available');
       assert.equal(missing['Report days'][1],'0');
       assert(!await evaluate(`!!document.querySelector('#cmp-out .cmp-chart path.lb')`));
-      assert(!(await evaluate(`document.querySelector('#cmp-out').innerText`)).includes('Reports from July 15, 2025 omit')); // No newer-format dates on either side in this month.
+      assert(!await evaluate(`!!document.querySelector('[data-change-warning]')`)); // No newer-format dates on either side in this month.
     }
     await navigate(pageUrl+yearQuery);
     const commonLink=await evaluate(`(()=>{const c=document.querySelector('#cmp-common');c.click();return location.href})()`);
@@ -1778,14 +2033,16 @@ async function main() {
         await evaluate(`document.querySelector('#theme [data-theme="${theme}"]').click();document.querySelector('#coverage-section').scrollIntoView({behavior:'instant',block:'start'})`);
         const layout=await evaluate(`(()=>{const card=document.querySelector('#coverage-section'),c=card.getBoundingClientRect(),p=document.querySelector('#patterns').getBoundingClientRect(),
           t=document.querySelector('#time-patterns-section').getBoundingClientRect(),f=document.querySelector('#flows-section').getBoundingClientRect(),
-          year=document.querySelector('#cal .cal'),labels=year.querySelectorAll('.mlab');
-          return {width:innerWidth,scroll:document.documentElement.scrollWidth,cardWidth:c.width,available:p.width,height:c.height,
+          year=document.querySelector('#cal .cal-year:not([hidden]) .cal'),labels=year.querySelectorAll('.mlab');
+          return {width:innerWidth,scroll:document.documentElement.scrollWidth,cardWidth:c.width,available:p.width,height:c.height-document.querySelector('#coverage-weather').offsetHeight,years:document.querySelectorAll('#cal .cal-year:not([hidden])').length,
             ordered:t.bottom<=c.top+1&&c.bottom<=f.top+1,grids:[...document.querySelectorAll('#cal .cal')].map(g=>({width:g.clientWidth,scroll:g.scrollWidth})),
             months:[...labels].map(e=>({left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right,top:e.getBoundingClientRect().top})),
             left:c.left,right:c.right,days:document.querySelectorAll('#cal .day').length,picker:document.querySelector('#report-date').getBoundingClientRect().height}})()`);
         assert(layout.ordered,JSON.stringify(layout));
         assert(Math.abs(layout.cardWidth-layout.available)<2,JSON.stringify(layout));
         assert(layout.scroll<=width && layout.height<=height-24,JSON.stringify(layout));
+        // Older years collapse, so the card must fit whatever the number of years.
+        assert.equal(layout.years,Math.min(Object.keys(expected.seasonal).length,Object.keys(expected.seasonal).length>3 ? 2 : 3));
         assert(layout.grids.every(g=>g.scroll<=g.width+1),JSON.stringify(layout));
         assert(layout.months.every(m=>m.left>=layout.left && m.right<=layout.right),JSON.stringify(layout));
         assert.equal(layout.days,Object.keys(expected.seasonal).reduce((n,y)=>n+(Date.UTC(+y+1,0,1)-Date.UTC(+y,0,1))/864e5,0));
@@ -1807,7 +2064,22 @@ async function main() {
       }
     }
     await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
-    const coverageTap=await evaluate(`(()=>{const e=document.querySelector('#cal .day.has[aria-label*="Jul 1, 2024"]');e.scrollIntoView({behavior:'instant',block:'center'});const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+    const older=await evaluate(`(()=>{const all=document.querySelector('#cal-all'),shown=()=>document.querySelectorAll('#cal .cal-year:not([hidden])').length;
+      const tabStop=()=>[...document.querySelectorAll('#cal .day[tabindex="0"]')].map(e=>e.offsetWidth>0);
+      const out={collapsed:shown(),stops:[tabStop()],offered:!all.hidden,label:all.textContent};
+      all.click();out.open=shown();out.expanded=all.getAttribute('aria-expanded');out.stops.push(tabStop());out.scroll=document.documentElement.scrollWidth;out.width=innerWidth;
+      all.click();out.closed=shown();
+      document.querySelector('#year [data-v="0"]').click();out.first=!document.querySelector('#cal .cal-year').hidden;out.filtered=shown();out.stops.push(tabStop());
+      document.querySelector('#year [data-v="-1"]').click();return out})()`);
+    const yearCount=Object.keys(expected.seasonal).length;
+    assert.equal(older.offered,yearCount>3);
+    assert.equal(older.open,yearCount);
+    assert.equal(older.closed,older.collapsed);
+    assert(older.first && older.filtered===older.collapsed,'Choosing an older year shows it without growing the card');
+    assert(older.stops.every(s=>s.length===1 && s[0]),'Tab must reach one visible day');
+    assert(older.scroll<=older.width);
+    if(older.offered) { assert.equal(older.expanded,'true'); assert(older.label.includes(yearCount)); }
+    const coverageTap=await evaluate(`(()=>{const e=document.querySelector('#cal .day.has[aria-label*="Jul 1, 2024"]');if(!e.offsetWidth)document.querySelector('#cal-all').click();e.scrollIntoView({behavior:'instant',block:'center'});const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
     await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[coverageTap]});
     await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     assert.equal(new URL(await evaluate('location.href')).searchParams.get('date'),'2024-07-01');
@@ -1870,12 +2142,16 @@ async function main() {
     await policyWorks('Offline copy');
     console.log('PASS: content policy blocks injected scripts, handlers and outside requests; page code runs without violations');
     console.log('PASS: standalone map initializes from a local file with all external data assets blocked');
-    console.log('Review screenshots: ' + profile);
+    if (shots) console.log('Review screenshots: ' + shots);
   } finally {
     if (ws?.readyState === WebSocket.OPEN) { try { await send('Browser.close'); } catch (_) {} ws.close(); }
     else browser.kill();
     clearTimeout(watchdog);
     server.closeAllConnections(); server.close();
+    // Remove only this run's profile, once its browser has let go of it.
+    await Promise.race([exited, delay(10000)]);
+    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); }
+    catch (error) { console.error('Could not remove ' + profile + ': ' + error.message); }
   }
 }
 
