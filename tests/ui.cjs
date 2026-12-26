@@ -707,6 +707,9 @@ async function main() {
     }
     assert.deepEqual(errors,[]);
     console.log('PASS: call types that vanish with the reporting change are counted from the data and kept out of comparisons across it');
+    // The checks below continue at phone width in the default theme.
+    await evaluate(`document.querySelector('#theme [data-theme="auto"]').click()`);
+    await send('Emulation.setDeviceMetricsOverride',{width:320,height:844,deviceScaleFactor:1,mobile:true});
     }
     await navigate(pageUrl+'?date=2024-07-16#time-patterns-section');
     await evaluate(`document.querySelector('#heat [data-k="dow:0"]').click()`);
