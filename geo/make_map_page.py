@@ -66,8 +66,8 @@ def year_range(years):
     return str(first) if first == last else f"{first}-{last}"
 
 
-def content_policy(page, connect):
-    """Allow only this page's own inline code, plus Google Fonts.
+def content_policy(page, connect, images="data:"):
+    """Allow only this page's own inline code, plus Google Fonts and the hosted page's visit counter.
 
     The hashes cover the exact text between the tags, so call this after every script and
     style is in place. Generated style="..." attributes still need 'unsafe-inline'; those
@@ -86,7 +86,7 @@ def content_policy(page, connect):
         f"style-src-elem {hashes('style')} {fonts}",
         "style-src-attr 'unsafe-inline'",
         "font-src https://fonts.gstatic.com",
-        "img-src data:",
+        "img-src " + images,
         "connect-src " + connect,
         "base-uri 'none'",
         "form-action 'none'",
@@ -131,13 +131,16 @@ def main():
     bootstrap = {"formatVersion": 2, "recordsUrls": urls,
                  "metadataUrl": asset("metadata.json", json.dumps(metadata, separators=(",", ":")).encode("utf-8"))}
 
-    shell = SKELETON.replace("__YEAR_RANGE__", year_range(data["years"])) + template + "\n</html>\n"
-    # The offline copy embeds its data, so it never needs a connection for it.
-    for path, payload, connect in [(ROOT / "docs/index.html", bootstrap, "'self'"),
-                                   (ROOT / "output/map/oneida_911_map.html", data, "'none'")]:
+    shell = SKELETON.replace("__YEAR_RANGE__", year_range(data["years"])) + template + "\n"
+    visits = "<script>\n" + (ROOT / "geo/visits.js").read_text(encoding="utf-8") + "</script>\n"
+    # The offline copy embeds its data and counts no visits, so it never needs a connection for either.
+    for path, payload, extra, policy in [
+            (ROOT / "docs/index.html", bootstrap, visits, ("'self'", "data: https://oneida911.goatcounter.com/count")),
+            (ROOT / "output/map/oneida_911_map.html", data, "", ("'none'",))]:
+        body = shell + extra + "</html>\n"
         # JSON.parse restores "<"; the HTML parser never sees a tag or comment inside the data.
         embedded = json.dumps(payload, separators=(",", ":")).replace("<", r"\u003c")
-        page = shell.replace("__CSP__", content_policy(shell, connect)).replace("__DATA__", embedded)
+        page = body.replace("__CSP__", content_policy(body, *policy)).replace("__DATA__", embedded)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(page, encoding="utf-8")
         print(f"{path}: {path.stat().st_size / 1e6:.2f} MB")

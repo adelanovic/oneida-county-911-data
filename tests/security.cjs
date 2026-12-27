@@ -25,7 +25,7 @@ function build(sourceUrl) {
 
 try {
   fs.mkdirSync(path.join(work, 'geo'));
-  for (const name of ['make_map_page.py', 'map_template.html', 'data_loader.js', 'network.js', 'vendor']) {
+  for (const name of ['make_map_page.py', 'map_template.html', 'data_loader.js', 'network.js', 'visits.js', 'vendor']) {
     fs.cpSync(path.join(root, 'geo', name), path.join(work, 'geo', name), { recursive: true });
   }
   const result = build('https://www.weather.gov/bgm/');
@@ -45,9 +45,12 @@ try {
     const hashes = tag => [...page.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))]
       .map(([, text]) => `'sha256-${crypto.createHash('sha256').update(text).digest('base64')}'`);
     assert.deepEqual(policy['script-src'], hashes('script'), 'Only hashed scripts may run');
-    assert.equal(hashes('script').length, 4);
+    const hosted = connect === "'self'";
+    assert.deepEqual(policy['img-src'], hosted ? ['data:', 'https://oneida911.goatcounter.com/count'] : ['data:']);
+    assert.equal(page.includes('goatcounter.com/count'), hosted, 'Only the hosted page counts visits');
+    assert.equal(hashes('script').length, hosted ? 5 : 4);
     assert.deepEqual(policy['style-src-elem'], [...hashes('style'), 'https://fonts.googleapis.com']);
-    assert.equal((page.match(/<script\b/g) || []).length, 5, 'Data must not add or hide script tags');
+    assert.equal((page.match(/<script\b/g) || []).length, hosted ? 6 : 5, 'Data must not add or hide script tags');
     assert(!page.includes('<!--<script'));
     const markup = page.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '');
     assert(!/<[a-z][^>]*\son[a-z]+\s*=/i.test(markup), 'Inline event handlers would be blocked');
@@ -73,6 +76,29 @@ try {
     assert.equal(link(url, '<b>'), '&lt;b&gt;', String(url));
   }
   console.log('PASS: source links must be plain HTTPS when built and when displayed');
+  const visits = fs.readFileSync(path.join(root, 'geo/visits.js'), 'utf8');
+  const visit = ({ host = 'adelanovic.github.io', referrer = '', state = 'visible', framed = false, webdriver = false }) => {
+    const sent = [], listeners = new Set();
+    const document = { referrer, visibilityState: state, addEventListener: (_, f) => listeners.add(f), removeEventListener: (_, f) => listeners.delete(f) };
+    const window = {}; window.top = framed ? {} : window;
+    const location = { hostname: host, origin: 'https://' + host, href: `https://${host}/oneida-county-911-data/?place=ROME`, search: '?place=ROME' };
+    vm.runInNewContext(visits, { document, window, location, navigator: { webdriver }, screen: { width: 1280 }, URL, URLSearchParams,
+      Image: class { set src(url) { sent.push(new URL(url)); } } });
+    return { sent, show() { document.visibilityState = 'visible'; [...listeners].forEach(f => f()); } };
+  };
+  const [hit] = visit({ referrer: 'https://www.example.com/private?q=1' }).sent;
+  assert.equal(hit.origin + hit.pathname, 'https://oneida911.goatcounter.com/count');
+  assert.deepEqual([...hit.searchParams.keys()], ['p', 't', 'r', 's', 'b', 'rnd']);
+  assert.equal(hit.searchParams.get('p'), '/oneida-county-911-data/');
+  assert.equal(hit.searchParams.get('r'), 'https://www.example.com');
+  assert(!hit.href.includes('ROME') && !hit.href.includes('private'), 'Filters and full referring addresses stay private');
+  assert.equal(visit({ referrer: 'https://adelanovic.github.io/oneida-county-911-data/?place=ROME' }).sent[0].searchParams.get('r'), '');
+  for (const skipped of [{ host: 'localhost' }, { host: '' }, { framed: true }, { webdriver: true }]) assert.equal(visit(skipped).sent.length, 0);
+  const later = visit({ state: 'hidden' });
+  assert.equal(later.sent.length, 0);
+  later.show(); later.show();
+  assert.equal(later.sent.length, 1, 'A background tab counts once, when first seen');
+  console.log('PASS: the hosted page counts one visit without sharing filters; other copies count none');
   const cell = vm.runInNewContext(template.match(/const csvCell = [\s\S]*?\n  };/)[0] + '\ncsvCell');
   for (const entry of ['=1+1', '+SUM(A1)', '-2+1', ' @SUM(A1)', '\t=1']) {
     assert.equal(cell(entry), "'" + entry);
