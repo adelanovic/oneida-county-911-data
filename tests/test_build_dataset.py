@@ -112,7 +112,8 @@ class BuildDatasetTests(unittest.TestCase):
     def test_harmonized_types_have_a_category_and_no_warning(self):
         expected = [("MVA-HIT/RUN", "MVA-HIT&RUN", "TRAFFIC"), ("BOMB/CBRN\nTHREAT", "BOMB THREAT", "VIOLENT_CRIME"),
                     ("CARJACKING", "CARJACKING", "VIOLENT_CRIME"), ("EVICTION", "EVICTION", "DOMESTIC_DISPUTE"),
-                    ("PROCESS SERVICE", "PROCESS SERVICE", "ADMIN_PROACTIVE"), ("26A09-SICK PERSON", "26A09-SICK PERSON", "MEDICAL")]
+                    ("PROCESS SERVICE", "PROCESS SERVICE", "ADMIN_PROACTIVE"),
+                    ("PROPERTY EXECUTION", "PROPERTY EXECUTION", "ADMIN_PROACTIVE"), ("ESCAPE", "ESCAPE", "PUBLIC_ORDER"), ("26A09-SICK PERSON", "26A09-SICK PERSON", "MEDICAL")]
         df, _, err = run(report("January-10-2026.pdf", "2026-01-10",
                                 *((f"01/10/2026 1{i}:00", UTICA, e[0], "SAMPLE ST", "UTICA") for i, e in enumerate(expected))))
         self.assertEqual(list(zip(df.response_type, df.category)), [e[1:] for e in expected])
